@@ -1,12 +1,12 @@
 //! One channel strip: scribble strip, setup, balance, fader, readout and keys.
 
 use gpui::{
-    AnyElement, Context, Div, Entity, Hsla, MouseButton, SharedString, div, linear_color_stop,
-    linear_gradient, prelude::*, px,
+    Anchor, AnyElement, Context, Div, Entity, Hsla, MouseButton, SharedString, div,
+    linear_color_stop, linear_gradient, prelude::*, px,
 };
 
 use super::fader::{self, Fader};
-use super::{Console, Control, Menu, format, knob, theme, tooltip};
+use super::{Console, Control, Menu, format, knob, menu, route, setup, theme, tooltip};
 use crate::domain::model::{Device, DeviceId, Direction, NodeId, Stream, StreamId};
 use crate::domain::volume::Volume;
 
@@ -42,6 +42,12 @@ pub fn device(console: &Console, device: &Device, cx: &mut Context<Console>) -> 
                 console.toggle_menu(Menu::Settings(id), setup_open, cx)
             }),
         );
+    let setup = div().child(setup).when(setup_open, |d| {
+        d.child(menu::popover(
+            setup::render(console, device, cx),
+            Anchor::TopLeft,
+        ))
+    });
     let default = theme::backlit_button(
         ("default", key(node)),
         "DEFAULT",
@@ -88,6 +94,12 @@ pub fn stream(console: &Console, stream: &Stream, cx: &mut Context<Console>) -> 
                 console.toggle_menu(Menu::Route(id), route_open, cx)
             }),
         );
+    let route = div().child(route).when(route_open, |d| {
+        d.child(menu::popover(
+            route::render(console, stream, cx),
+            Anchor::BottomLeft,
+        ))
+    });
     let full = if stream.title.is_empty() {
         stream.app_name.clone()
     } else {

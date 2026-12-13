@@ -107,5 +107,12 @@ fn filter(console: &Console, cx: &mut Context<Console>) -> Option<AnyElement> {
             Anchor::TopRight,
         )
     });
-    Some(div().child(button).children(list).into_any_element())
+    let list = list.map(|list| div().absolute().right_0().top(px(24.)).child(list));
+    Some(
+        div()
+            .relative()
+            .child(button)
+            .children(list)
+            .into_any_element(),
+    )
 }
