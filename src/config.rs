@@ -1,8 +1,10 @@
 //! User configuration: fonts, console colors, and fader feedback, read from TOML.
 
 use std::ffi::OsString;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, PoisonError, RwLock};
+use std::time::SystemTime;
 use std::{env, fs, io};
 
 use gpui::{Hsla, rgb, rgba};
@@ -139,8 +141,54 @@ fn path_from(xdg_config_home: Option<OsString>, home: Option<OsString>) -> Optio
     Some(base.join("allmix").join("config.toml"))
 }
 
+/// Follows the config file by polling its metadata, so it sees creation, deletion, and
+/// replacement by rename alike.
+pub struct Watch {
+    path: PathBuf,
+    stamp: Option<Stamp>,
+}
+
+/// Inode and size catch a rename or rewrite landing within the clock's resolution.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Stamp {
+    modified: Option<SystemTime>,
+    inode: u64,
+    len: u64,
+}
+
+impl Stamp {
+    fn of(path: &Path) -> Option<Stamp> {
+        let meta = fs::metadata(path).ok()?;
+        Some(Stamp {
+            modified: meta.modified().ok(),
+            inode: meta.ino(),
+            len: meta.len(),
+        })
+    }
+}
+
+impl Watch {
+    /// Loads the file and starts following it.
+    pub fn start(path: PathBuf) -> (Watch, Config) {
+        // Stamp before reading, so a write in between shows up as a change on the next poll.
+        let stamp = Stamp::of(&path);
+        let config = load(&path);
+        (Watch { path, stamp }, config)
+    }
+
+    /// The reloaded config when the file changed since the last look.
+    pub fn poll(&mut self) -> Option<Config> {
+        let stamp = Stamp::of(&self.path);
+        if stamp == self.stamp {
+            return None;
+        }
+        self.stamp = stamp;
+        Some(load(&self.path))
+    }
+}
+
 /// Reads the config file; a missing file means defaults.
-pub fn load(path: &Path) -> Config {
+fn load(path: &Path) -> Config {
     match fs::read_to_string(path) {
         Ok(text) => parse(&text),
         Err(err) if err.kind() == io::ErrorKind::NotFound => Config::default(),
@@ -352,6 +400,53 @@ mod tests {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
         assert_eq!(load(&dir.join("no-such-config.toml")), Config::default());
         assert_eq!(load(dir), Config::default());
+    }
+
+    fn scratch_dir(name: &str) -> io::Result<PathBuf> {
+        let dir = env::temp_dir().join(format!("allmix-test-{}-{name}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir)?;
+        Ok(dir)
+    }
+
+    fn white_panel() -> Config {
+        let mut config = Config::default();
+        config.colors.panel = rgb(0xffffff).into();
+        config
+    }
+
+    #[test]
+    fn watch_follows_creation_and_removal() -> io::Result<()> {
+        let dir = scratch_dir("create")?;
+        let path = dir.join("config.toml");
+        let (mut watch, config) = Watch::start(path.clone());
+        assert_eq!(config, Config::default());
+        assert_eq!(watch.poll(), None);
+
+        fs::write(&path, "[colors]\npanel = \"#ffffff\"\n")?;
+        assert_eq!(watch.poll(), Some(white_panel()));
+        assert_eq!(watch.poll(), None);
+
+        fs::remove_file(&path)?;
+        assert_eq!(watch.poll(), Some(Config::default()));
+        fs::remove_dir_all(dir)
+    }
+
+    #[test]
+    fn watch_follows_replacement_by_rename() -> io::Result<()> {
+        let dir = scratch_dir("rename")?;
+        let path = dir.join("config.toml");
+        fs::write(&path, "[colors]\npanel = \"#ffffff\"\n")?;
+        let (mut watch, config) = Watch::start(path.clone());
+        assert_eq!(config, white_panel());
+
+        let staged = dir.join("config.toml.new");
+        fs::write(&staged, "[colors]\npanel = \"#000000\"\n")?;
+        fs::rename(&staged, &path)?;
+        let mut expected = Config::default();
+        expected.colors.panel = rgb(0x000000).into();
+        assert_eq!(watch.poll(), Some(expected));
+        fs::remove_dir_all(dir)
     }
 
     #[test]

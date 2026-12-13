@@ -33,6 +33,7 @@ use crate::domain::volume::Volume;
 
 /// Meter-only updates redraw at most this often; peaks arrive per node at ~25 Hz each.
 const METER_FRAME: Duration = Duration::from_millis(33);
+const CONFIG_POLL: Duration = Duration::from_secs(2);
 
 /// The per-tab "Show:" choices, kept while switching tabs.
 #[derive(Debug, Clone, Copy)]
@@ -119,12 +120,14 @@ pub struct Console {
     /// Event sound played on output devices after a fader change; `None` disables it.
     feedback: Option<SharedString>,
     _events: Task<()>,
+    _config: Option<Task<()>>,
 }
 
 impl Console {
     fn new(
         backend: Backend,
         events: async_channel::Receiver<Event>,
+        watch: Option<config::Watch>,
         cx: &mut Context<Self>,
     ) -> Self {
         let pump = cx.spawn(async move |this, cx| {
@@ -157,7 +160,22 @@ impl Console {
             menu: None,
             feedback: Some("audio-volume-change".into()),
             _events: pump,
+            _config: watch.map(|watch| Self::follow_config(watch, cx)),
         }
+    }
+
+    fn follow_config(mut watch: config::Watch, cx: &mut Context<Self>) -> Task<()> {
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(CONFIG_POLL).await;
+                if let Some(config) = watch.poll() {
+                    config::set_active(config);
+                    if this.update(cx, |_, cx| cx.notify()).is_err() {
+                        break;
+                    }
+                }
+            }
+        })
     }
 
     /// Toggle buttons act on mouse down with `was_open` captured at render time, because the
@@ -380,9 +398,11 @@ impl Render for Console {
 }
 
 pub fn open(cx: &mut App, backend: Backend, events: async_channel::Receiver<Event>) {
-    if let Some(path) = config::path() {
-        config::set_active(config::load(&path));
-    }
+    let watch = config::path().map(|path| {
+        let (watch, config) = config::Watch::start(path);
+        config::set_active(config);
+        watch
+    });
     let bounds = Bounds::centered(None, size(px(960.), px(600.)), cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -391,7 +411,7 @@ pub fn open(cx: &mut App, backend: Backend, events: async_channel::Receiver<Even
         ..Default::default()
     };
     cx.open_window(options, |_, cx| {
-        cx.new(|cx| Console::new(backend, events, cx))
+        cx.new(|cx| Console::new(backend, events, watch, cx))
     })
     .detach_and_log_err(cx);
     cx.activate(true);
