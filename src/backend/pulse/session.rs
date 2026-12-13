@@ -81,8 +81,17 @@ impl Session {
                 | InterestMaskSet::SERVER,
             |_| {},
         );
+        let mut restore = self.context.device_restore();
+        let this = shared.borrow().weak();
+        restore.set_subscribe_cb(move |device_type, index| {
+            if let Some(shared) = this.upgrade() {
+                shared.borrow_mut().on_formats_changed(device_type, index);
+            }
+        });
+        restore.subscribe(true, |_| {});
         shared.borrow_mut().connected(Link {
             introspector: self.context.introspect(),
+            restore,
         });
         true
     }

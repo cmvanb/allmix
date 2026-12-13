@@ -1,18 +1,20 @@
 //! What the backend knows about the server, shared with libpulse callbacks.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::rc::{Rc, Weak};
 
 use libpulse_binding::callbacks::ListResult;
+use libpulse_binding::context::ext_device_restore::{DeviceRestore, Info as FormatsInfo};
 use libpulse_binding::context::introspect::{
     CardInfo, Introspector, ServerInfo, SinkInfo, SinkInputInfo, SourceInfo, SourceOutputInfo,
 };
 use libpulse_binding::context::subscribe::{Facility, Operation};
+use libpulse_binding::def::Device as DeviceType;
 
 use super::convert;
 use crate::domain::model::{
-    Card, CardId, Device, DeviceId, Direction, Event, NodeId, Stream, StreamId,
+    Card, CardId, Device, DeviceId, Direction, Encoding, Event, NodeId, Stream, StreamId,
 };
 
 pub type SharedRef = Rc<RefCell<Shared>>;
@@ -20,6 +22,8 @@ pub type SharedRef = Rc<RefCell<Shared>>;
 /// Handles that exist only while connected.
 pub struct Link {
     pub introspector: Introspector,
+    /// module-device-restore, which stores each sink's passthrough formats.
+    pub restore: DeviceRestore,
 }
 
 pub struct Shared {
@@ -32,6 +36,8 @@ pub struct Shared {
     pub sink_monitors: HashMap<u32, u32>,
     pub streams: HashMap<StreamId, Stream>,
     pub cards: HashMap<CardId, Card>,
+    /// Passthrough formats by sink index, as last read from module-device-restore.
+    formats: HashMap<u32, BTreeSet<Encoding>>,
     /// Set whenever the objects that need peak meters may have changed.
     pub meters_dirty: bool,
 }
@@ -62,6 +68,7 @@ impl Shared {
                 sink_monitors: HashMap::new(),
                 streams: HashMap::new(),
                 cards: HashMap::new(),
+                formats: HashMap::new(),
                 meters_dirty: false,
             })
         })
@@ -108,6 +115,7 @@ impl Shared {
         self.sink_monitors.clear();
         self.streams.clear();
         self.cards.clear();
+        self.formats.clear();
         self.meters_dirty = false;
         if self.online != Some(false) {
             self.emit(Event::Disconnected);
@@ -129,10 +137,25 @@ impl Shared {
         }
     }
 
-    fn fetch_all(&self) {
-        let Some(link) = &self.link else { return };
-        let i = &link.introspector;
+    /// Re-reads a sink's formats after module-device-restore reports a change.
+    pub fn on_formats_changed(&mut self, device_type: DeviceType, index: u32) {
+        if device_type == DeviceType::Sink {
+            self.fetch_formats(index);
+        }
+    }
+
+    fn fetch_formats(&mut self, index: u32) {
+        let Some(link) = &mut self.link else { return };
         let this = &self.this;
+        link.restore
+            .read_formats(DeviceType::Sink, index, feed!(this, formats));
+    }
+
+    fn fetch_all(&mut self) {
+        let Some(link) = &mut self.link else { return };
+        let this = &self.this;
+        link.restore.read_formats_all(feed!(this, formats));
+        let i = &link.introspector;
         i.get_server_info(server_callback(this));
         i.get_card_info_list(feed!(this, card));
         i.get_sink_info_list(feed!(this, sink));
@@ -164,6 +187,7 @@ impl Shared {
         match facility {
             Facility::Sink => {
                 self.sink_monitors.remove(&index);
+                self.formats.remove(&index);
                 self.remove_device(device(Direction::Output));
             }
             Facility::Source => self.remove_device(device(Direction::Input)),
@@ -177,8 +201,32 @@ impl Shared {
     }
 
     fn sink(&mut self, info: &SinkInfo) {
-        self.sink_monitors.insert(info.index, info.monitor_source);
-        self.update_device(convert::sink(info, None));
+        let is_new = self
+            .sink_monitors
+            .insert(info.index, info.monitor_source)
+            .is_none();
+        let formats = self.formats.get(&info.index).cloned();
+        let unread = formats.is_none();
+        self.update_device(convert::sink(info, formats));
+        if is_new && unread {
+            self.fetch_formats(info.index);
+        }
+    }
+
+    fn formats(&mut self, info: &FormatsInfo) {
+        if info.dtype != DeviceType::Sink {
+            return;
+        }
+        let formats = convert::encodings(&info.formats);
+        self.formats.insert(info.index, formats.clone());
+        let id = DeviceId {
+            direction: Direction::Output,
+            index: info.index,
+        };
+        if let Some(mut device) = self.devices.get(&id).cloned() {
+            device.formats = Some(formats);
+            self.update_device(device);
+        }
     }
 
     fn source(&mut self, info: &SourceInfo) {
