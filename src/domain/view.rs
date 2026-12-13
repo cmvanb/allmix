@@ -134,6 +134,56 @@ impl StreamFilter {
     }
 }
 
+/// The per-tab "Show:" choices, kept while switching tabs.
+#[derive(Debug, Clone, Copy)]
+pub struct Filters {
+    outputs: DeviceFilter,
+    inputs: DeviceFilter,
+    playback: StreamFilter,
+    recording: StreamFilter,
+}
+
+impl Default for Filters {
+    fn default() -> Self {
+        Filters {
+            outputs: DeviceFilter::default_for(Direction::Output),
+            inputs: DeviceFilter::default_for(Direction::Input),
+            playback: StreamFilter::default(),
+            recording: StreamFilter::default(),
+        }
+    }
+}
+
+impl Filters {
+    pub fn device(&self, direction: Direction) -> DeviceFilter {
+        match direction {
+            Direction::Output => self.outputs,
+            Direction::Input => self.inputs,
+        }
+    }
+
+    pub fn set_device(&mut self, direction: Direction, filter: DeviceFilter) {
+        match direction {
+            Direction::Output => self.outputs = filter,
+            Direction::Input => self.inputs = filter,
+        }
+    }
+
+    pub fn stream(&self, direction: Direction) -> StreamFilter {
+        match direction {
+            Direction::Output => self.playback,
+            Direction::Input => self.recording,
+        }
+    }
+
+    pub fn set_stream(&mut self, direction: Direction, filter: StreamFilter) {
+        match direction {
+            Direction::Output => self.playback = filter,
+            Direction::Input => self.recording = filter,
+        }
+    }
+}
+
 impl Mixer {
     pub fn devices_shown(&self, direction: Direction, filter: DeviceFilter) -> Vec<&Device> {
         self.devices

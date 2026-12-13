@@ -24,65 +24,13 @@ use std::time::{Duration, Instant};
 
 use crate::backend::Backend;
 use crate::config;
-use crate::domain::model::{
-    Command, Connection, DeviceId, Direction, Event, Mixer, NodeId, StreamId,
-};
-use crate::domain::view::{DeviceFilter, StreamFilter, Tab, TabContent};
+use crate::domain::model::{Command, Connection, DeviceId, Event, Mixer, NodeId, StreamId};
+use crate::domain::view::{Filters, Tab, TabContent};
 use crate::domain::volume::Volume;
 
 /// Meter-only updates redraw at most this often; peaks arrive per node at ~25 Hz each.
 const METER_FRAME: Duration = Duration::from_millis(33);
 const CONFIG_POLL: Duration = Duration::from_secs(2);
-
-/// The per-tab "Show:" choices, kept while switching tabs.
-#[derive(Debug, Clone, Copy)]
-struct Filters {
-    outputs: DeviceFilter,
-    inputs: DeviceFilter,
-    playback: StreamFilter,
-    recording: StreamFilter,
-}
-
-impl Default for Filters {
-    fn default() -> Self {
-        Filters {
-            outputs: DeviceFilter::default_for(Direction::Output),
-            inputs: DeviceFilter::default_for(Direction::Input),
-            playback: StreamFilter::default(),
-            recording: StreamFilter::default(),
-        }
-    }
-}
-
-impl Filters {
-    fn device(&self, direction: Direction) -> DeviceFilter {
-        match direction {
-            Direction::Output => self.outputs,
-            Direction::Input => self.inputs,
-        }
-    }
-
-    fn set_device(&mut self, direction: Direction, filter: DeviceFilter) {
-        match direction {
-            Direction::Output => self.outputs = filter,
-            Direction::Input => self.inputs = filter,
-        }
-    }
-
-    fn stream(&self, direction: Direction) -> StreamFilter {
-        match direction {
-            Direction::Output => self.playback,
-            Direction::Input => self.recording,
-        }
-    }
-
-    fn set_stream(&mut self, direction: Direction, filter: StreamFilter) {
-        match direction {
-            Direction::Output => self.playback = filter,
-            Direction::Input => self.recording = filter,
-        }
-    }
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Control {
