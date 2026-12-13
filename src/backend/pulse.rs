@@ -13,6 +13,9 @@ mod state;
 mod volume;
 mod waker;
 
+#[cfg(test)]
+mod live_tests;
+
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::thread;
