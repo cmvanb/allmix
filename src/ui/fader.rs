@@ -1,9 +1,10 @@
 //! The vertical fader: dB scale, slot with cap, and LED meter ladder.
 
 use gpui::{
-    BorderStyle, Bounds, BoxShadow, Corners, CursorStyle, DispatchPhase, Entity, Hitbox,
-    HitboxBehavior, Hsla, MouseButton, MouseDownEvent, Pixels, ScrollDelta, ScrollEvent, Window,
-    canvas, div, linear_color_stop, linear_gradient, point, prelude::*, px, quad, relative, size,
+    BorderStyle, Bounds, BoxShadow, Corners, CursorStyle, DispatchPhase, Entity, Font, FontWeight,
+    Hitbox, HitboxBehavior, Hsla, MouseButton, MouseDownEvent, Pixels, ScrollDelta, ScrollEvent,
+    TextAlign, TextRun, Window, canvas, div, font, linear_color_stop, linear_gradient, point,
+    prelude::*, px, quad, size,
 };
 
 use super::scale::{self, Zone};
@@ -17,6 +18,9 @@ const TRACK_W: f32 = 30.;
 const SCALE_W: f32 = 20.;
 const METER_W: f32 = 7.;
 const SEGMENT_PITCH: f32 = 5.;
+const LABEL_H: f32 = 12.;
+/// Closest two scale labels may sit, center to center.
+const LABEL_GAP: f32 = 11.;
 /// Pixels of a smooth (touchpad) scroll that count as one wheel notch.
 const PIXELS_PER_NOTCH: f32 = 24.;
 /// GPUI's Linux backends report each wheel notch as this many lines.
@@ -39,7 +43,7 @@ pub fn render(fader: Fader, console: Entity<Console>) -> impl IntoElement {
         .min_h(px(120.))
         .justify_center()
         .gap(px(3.))
-        .child(scale_labels(inset))
+        .child(scale_labels())
         .child(track(&fader, console))
         .child(
             div()
@@ -48,29 +52,42 @@ pub fn render(fader: Fader, console: Entity<Console>) -> impl IntoElement {
         )
 }
 
-fn scale_labels(inset: Pixels) -> impl IntoElement {
-    let labels = scale::fader_ticks().into_iter().map(|tick| {
-        div()
-            .absolute()
-            .right_0()
-            .top(relative(1. - tick.position))
-            .mt(px(-6.))
-            .h(px(12.))
-            .text_size(px(8.5))
-            .line_height(px(12.))
-            .font_family(theme::MONO_FONT)
-            .text_color(if tick.unity {
-                theme::text()
-            } else {
-                theme::text_faint()
-            })
-            .when(tick.unity, |d| d.font_weight(gpui::FontWeight::BOLD))
-            .child(tick.label)
-    });
-    div()
-        .w(px(SCALE_W))
-        .py(inset)
-        .child(div().relative().size_full().children(labels))
+fn scale_labels() -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        |bounds, _, window, cx| {
+            let travel = bounds.size.height - px(CAP_H);
+            let top = bounds.top() + px(CAP_H / 2.);
+            for tick in scale::legible_ticks(travel.as_f32(), LABEL_GAP) {
+                let (color, weight) = if tick.unity {
+                    (theme::text(), FontWeight::BOLD)
+                } else {
+                    (theme::text_faint(), FontWeight::NORMAL)
+                };
+                let run = TextRun {
+                    len: tick.label.len(),
+                    font: Font {
+                        weight,
+                        ..font(theme::MONO_FONT)
+                    },
+                    color,
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                };
+                let line =
+                    window
+                        .text_system()
+                        .shape_line(tick.label.into(), px(8.5), &[run], None);
+                let y = top + travel * (1. - tick.position) - px(LABEL_H / 2.);
+                let origin = point(bounds.left(), y);
+                let width = Some(bounds.size.width);
+                let _ = line.paint(origin, px(LABEL_H), TextAlign::Right, width, window, cx);
+            }
+        },
+    )
+    .w(px(SCALE_W))
+    .h_full()
 }
 
 fn track(fader: &Fader, console: Entity<Console>) -> impl IntoElement {
@@ -138,7 +155,7 @@ fn listen(
 fn paint_slot(bounds: Bounds<Pixels>, travel: Pixels, enabled: bool, window: &mut Window) {
     let top = bounds.top() + px(CAP_H / 2.);
     let cx = bounds.center().x;
-    for tick in scale::fader_ticks() {
+    for tick in scale::legible_ticks(travel.as_f32(), LABEL_GAP) {
         let y = top + travel * (1. - tick.position);
         let color = if tick.unity {
             theme::text_dim()

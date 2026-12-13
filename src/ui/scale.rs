@@ -38,6 +38,24 @@ pub fn fader_ticks() -> Vec<Tick> {
         .collect()
 }
 
+/// Marks that fit a fader of `travel` pixels without labels closer than `min_gap` pixels.
+/// Unity and silence always stay; other marks yield to them, then to marks above.
+pub fn legible_ticks(travel: f32, min_gap: f32) -> Vec<Tick> {
+    let all = fader_ticks();
+    let pinned = |t: &Tick| t.unity || t.position == 0.0;
+    let mut kept: Vec<Tick> = all.iter().copied().filter(pinned).collect();
+    for tick in all.iter().filter(|t| !pinned(t)) {
+        if kept
+            .iter()
+            .all(|k| (k.position - tick.position).abs() * travel >= min_gap)
+        {
+            kept.push(*tick);
+        }
+    }
+    kept.sort_by(|a, b| b.position.total_cmp(&a.position));
+    kept
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Zone {
     Safe,
@@ -110,6 +128,26 @@ mod tests {
     fn marks_descend_monotonically() {
         let ticks = fader_ticks();
         assert!(ticks.windows(2).all(|w| w[0].position > w[1].position));
+    }
+
+    #[test]
+    fn tall_fader_shows_every_mark() {
+        assert_eq!(legible_ticks(600.0, 10.0), fader_ticks());
+    }
+
+    #[test]
+    fn short_fader_drops_crowded_marks_but_keeps_unity_and_silence() {
+        let travel = 140.0;
+        let gap = 10.0;
+        let ticks = legible_ticks(travel, gap);
+        assert!(ticks.len() < fader_ticks().len());
+        assert!(ticks.iter().any(|t| t.unity));
+        assert!(ticks.iter().any(|t| t.label == "-∞"));
+        assert!(
+            ticks
+                .windows(2)
+                .all(|w| (w[0].position - w[1].position) * travel >= gap)
+        );
     }
 
     #[test]
