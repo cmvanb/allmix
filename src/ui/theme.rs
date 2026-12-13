@@ -72,7 +72,7 @@ pub fn accent(tab: Tab) -> Hsla {
         Tab::Playback => color(0x35c46b),
         Tab::Inputs => color(0xf0a12c),
         Tab::Recording => color(0xa774ff),
-        Tab::Configuration => color(0x9aa3ad),
+        Tab::Configuration => color(0x4cc9de),
     }
 }
 

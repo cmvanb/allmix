@@ -1,5 +1,6 @@
 //! The console window.
 
+mod cards;
 mod fader;
 mod format;
 mod gesture;
@@ -283,7 +284,7 @@ impl Console {
                 .into_iter()
                 .map(|s| strip::stream(self, s, cx))
                 .collect(),
-            TabContent::Cards => return div().into_any_element(),
+            TabContent::Cards => return cards::render(self, cx),
         };
         if strips.is_empty() {
             return centered_note("Nothing to show with this filter").into_any_element();
