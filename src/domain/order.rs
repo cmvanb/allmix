@@ -42,6 +42,10 @@ impl Order {
     pub fn keys(&self, section: Section) -> &[String] {
         self.saved.get(&section).map_or(&[], Vec::as_slice)
     }
+
+    pub fn set_keys(&mut self, section: Section, keys: Vec<String>) {
+        self.saved.insert(section, keys);
+    }
 }
 
 #[cfg(test)]

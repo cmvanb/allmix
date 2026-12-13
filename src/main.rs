@@ -1,16 +1,19 @@
 mod backend;
 mod config;
 mod domain;
+mod order_store;
 mod ui;
 
 fn main() {
     let demo = std::env::args().any(|arg| arg == "--demo");
     gpui_platform::application().run(move |cx| {
-        let (backend, events) = if demo {
-            backend::demo::spawn()
+        let (backend, events, store) = if demo {
+            let (backend, events) = backend::demo::spawn();
+            (backend, events, None)
         } else {
-            backend::spawn()
+            let (backend, events) = backend::spawn();
+            (backend, events, order_store::Store::locate())
         };
-        ui::open(cx, backend, events);
+        ui::open(cx, backend, events, store);
     });
 }

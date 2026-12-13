@@ -29,6 +29,7 @@ use crate::domain::model::{Command, Connection, DeviceId, Event, Mixer, NodeId, 
 use crate::domain::order::Order;
 use crate::domain::view::{Filters, Section, Tab};
 use crate::domain::volume::Volume;
+use crate::order_store::Store;
 
 /// Meter-only updates redraw at most this often; peaks arrive per node at ~25 Hz each.
 const METER_FRAME: Duration = Duration::from_millis(33);
@@ -65,6 +66,8 @@ pub struct Console {
     tab: Tab,
     filters: Filters,
     order: Order,
+    /// `None` keeps the order for this run only.
+    store: Option<Store>,
     drag: Option<Drag>,
     menu: Option<Menu>,
     _events: Task<()>,
@@ -76,6 +79,7 @@ impl Console {
         backend: Backend,
         events: async_channel::Receiver<Event>,
         watch: Option<config::Watch>,
+        store: Option<Store>,
         cx: &mut Context<Self>,
     ) -> Self {
         let pump = cx.spawn(async move |this, cx| {
@@ -104,7 +108,8 @@ impl Console {
             backend,
             tab: Tab::default(),
             filters: Filters::default(),
-            order: Order::default(),
+            order: store.as_ref().map(Store::load).unwrap_or_default(),
+            store,
             drag: None,
             menu: None,
             _events: pump,
@@ -252,7 +257,7 @@ impl Console {
         }
     }
 
-    /// Moves the strip keyed `dragged` to the place of `target`.
+    /// Moves the strip keyed `dragged` to the place of `target` and remembers the new order.
     fn reorder(&mut self, section: Section, dragged: &str, target: &str, cx: &mut Context<Self>) {
         let shown: Vec<&str> = self
             .mixer
@@ -261,6 +266,9 @@ impl Console {
             .map(|s| s.key())
             .collect();
         self.order.move_onto(section, &shown, dragged, target);
+        if let Some(store) = &self.store {
+            store.save(&self.order);
+        }
         cx.notify();
     }
 
@@ -335,7 +343,12 @@ impl Render for Console {
     }
 }
 
-pub fn open(cx: &mut App, backend: Backend, events: async_channel::Receiver<Event>) {
+pub fn open(
+    cx: &mut App,
+    backend: Backend,
+    events: async_channel::Receiver<Event>,
+    store: Option<Store>,
+) {
     let watch = config::path().map(|path| {
         let (watch, config) = config::Watch::start(path);
         config::set_active(config);
@@ -349,7 +362,7 @@ pub fn open(cx: &mut App, backend: Backend, events: async_channel::Receiver<Even
         ..Default::default()
     };
     cx.open_window(options, |_, cx| {
-        cx.new(|cx| Console::new(backend, events, watch, cx))
+        cx.new(|cx| Console::new(backend, events, watch, store, cx))
     })
     .detach_and_log_err(cx);
     cx.activate(true);
