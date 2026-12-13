@@ -13,9 +13,10 @@ use libpulse_binding::stream::{SeekMode, State, Stream};
 
 use super::session::app_proplist;
 
-/// Drag and wheel bursts sound at most once per this interval on each sink, longer than
-/// the built-in blip and the default event sound so successive sounds never overlap.
-const MIN_INTERVAL: Duration = Duration::from_millis(90);
+/// Drag and wheel bursts sound at most once per this interval on each sink. About twice
+/// the length of the built-in blip and the default event sound, so playback jitter
+/// cannot make successive sounds run into each other.
+const MIN_INTERVAL: Duration = Duration::from_millis(150);
 /// Sample cache name of the built-in fallback sound.
 const BLIP_NAME: &str = "allmix-blip";
 
