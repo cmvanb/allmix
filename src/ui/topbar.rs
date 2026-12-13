@@ -1,6 +1,6 @@
 //! Layer buttons for the tabs and the "Show:" filter for the current tab.
 
-use gpui::{Anchor, AnyElement, Context, div, prelude::*, px};
+use gpui::{Anchor, AnyElement, Context, MouseButton, div, prelude::*, px};
 
 use super::{Console, Menu, menu, theme};
 use crate::domain::model::Direction;
@@ -83,7 +83,10 @@ fn filter(console: &Console, cx: &mut Context<Console>) -> Option<AnyElement> {
         .child(div().text_color(theme::text_faint()).child("SHOW"))
         .child(div().text_color(theme::text()).child(current.label()))
         .child(div().text_color(theme::text_dim()).child("▾"))
-        .on_click(cx.listener(|console, _, _, cx| console.toggle_menu(Menu::Filter, cx)));
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |console, _, _, cx| console.toggle_menu(Menu::Filter, open, cx)),
+        );
     let list = open.then(|| {
         let rows = options.into_iter().enumerate().map(|(i, choice)| {
             let selected = choice.label() == current.label();

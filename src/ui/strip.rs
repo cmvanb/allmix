@@ -1,0 +1,268 @@
+//! One channel strip: scribble strip, setup, balance, fader, readout and keys.
+
+use gpui::{
+    AnyElement, Context, Div, Entity, Hsla, MouseButton, SharedString, div, linear_color_stop,
+    linear_gradient, prelude::*, px,
+};
+
+use super::fader::{self, Fader};
+use super::{Console, Control, Menu, format, knob, theme, tooltip};
+use crate::domain::model::{Device, DeviceId, Direction, NodeId, Stream, StreamId};
+use crate::domain::volume::Volume;
+
+pub const STRIP_W: f32 = 88.;
+/// Strip width minus frame padding, scribble border and padding.
+const SCRIBBLE_TEXT_W: f32 = STRIP_W - 10. - 2. - 2. - 6.;
+
+/// A stable number per node for element ids.
+fn key(node: NodeId) -> usize {
+    let (kind, direction, index) = match node {
+        NodeId::Device(DeviceId { direction, index }) => (0, direction, index),
+        NodeId::Stream(StreamId { direction, index }) => (1, direction, index),
+    };
+    let direction = match direction {
+        Direction::Output => 0,
+        Direction::Input => 1,
+    };
+    (index as usize) << 2 | kind << 1 | direction
+}
+
+pub fn device(console: &Console, device: &Device, cx: &mut Context<Console>) -> AnyElement {
+    let node = NodeId::Device(device.id);
+    let id = device.id;
+    let accent = theme::accent(console.tab);
+    let is_default = console.mixer.is_default(id);
+    let setup_open = console.menu == Some(Menu::Settings(id));
+    let setup = theme::backlit_button(("setup", key(node)), "SETUP", theme::text_dim(), setup_open)
+        .h(px(16.))
+        .text_size(px(8.5))
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |console, _, _, cx| {
+                console.toggle_menu(Menu::Settings(id), setup_open, cx)
+            }),
+        );
+    let default = theme::backlit_button(
+        ("default", key(node)),
+        "DEFAULT",
+        theme::default_green(),
+        is_default,
+    )
+    .on_click(cx.listener(move |console, _, _, cx| {
+        console.send(Some(crate::domain::model::Command::SetDefault(id)));
+        cx.notify();
+    }));
+    frame(node)
+        .child(scribble(
+            node,
+            accent,
+            format::short_name(&device.description),
+            None,
+            device.description.clone(),
+        ))
+        .child(setup)
+        .child(controls(console, node, accent, device.muted, cx))
+        .child(default)
+        .into_any_element()
+}
+
+pub fn stream(console: &Console, stream: &Stream, cx: &mut Context<Console>) -> AnyElement {
+    let node = NodeId::Stream(stream.id);
+    let id = stream.id;
+    let accent = theme::accent(console.tab);
+    let target = stream
+        .device
+        .and_then(|d| console.mixer.devices.get(&d))
+        .map(|d| format::short_name(&d.description))
+        .unwrap_or_else(|| "—".into());
+    let route_open = console.menu == Some(Menu::Route(id));
+    let route = theme::backlit_button(("route", key(node)), "", accent, route_open)
+        .justify_start()
+        .gap(px(3.))
+        .child(div().flex_none().child("→"))
+        .child(div().flex_1().min_w_0().truncate().child(target.clone()))
+        .tooltip(tooltip::text(format!("Plays on {target}")))
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |console, _, _, cx| {
+                console.toggle_menu(Menu::Route(id), route_open, cx)
+            }),
+        );
+    let full = if stream.title.is_empty() {
+        stream.app_name.clone()
+    } else {
+        format!("{}\n{}", stream.app_name, stream.title)
+    };
+    frame(node)
+        .child(scribble(
+            node,
+            accent,
+            stream.app_name.clone(),
+            Some(stream.title.clone()),
+            full,
+        ))
+        .child(controls(console, node, accent, stream.muted, cx))
+        .child(route)
+        .into_any_element()
+}
+
+fn frame(node: NodeId) -> gpui::Stateful<Div> {
+    div()
+        .id(("strip", key(node)))
+        .flex()
+        .flex_col()
+        .flex_none()
+        .w(px(STRIP_W))
+        .h_full()
+        .gap(px(5.))
+        .p(px(5.))
+        .rounded(px(4.))
+        .border_1()
+        .border_color(theme::panel_edge())
+        .bg(linear_gradient(
+            180.,
+            linear_color_stop(theme::color(0x272a2f), 0.),
+            linear_color_stop(theme::panel(), 1.),
+        ))
+}
+
+/// A backlit LCD label: devices get up to two lines, streams app name over media title.
+fn scribble(
+    node: NodeId,
+    accent: Hsla,
+    title: impl Into<SharedString>,
+    subtitle: Option<String>,
+    full: impl Into<SharedString>,
+) -> impl IntoElement {
+    let ink = theme::color(0x0b0c0e);
+    let title = div()
+        .w(px(SCRIBBLE_TEXT_W))
+        .text_size(px(10.))
+        .line_height(px(12.))
+        .font_weight(gpui::FontWeight::BOLD)
+        .text_center()
+        .overflow_hidden()
+        .child(title.into());
+    let body = match subtitle {
+        Some(subtitle) => div().child(title.truncate()).child(
+            div()
+                .w(px(SCRIBBLE_TEXT_W))
+                .text_size(px(9.))
+                .line_height(px(12.))
+                .text_center()
+                .truncate()
+                .text_color(ink.opacity(0.7))
+                .child(subtitle),
+        ),
+        None => title.line_clamp(2).text_ellipsis(),
+    };
+    div()
+        .id(("scribble", key(node)))
+        .tooltip(tooltip::text(full))
+        .flex()
+        .flex_col()
+        .justify_center()
+        .h(px(32.))
+        .px(px(3.))
+        .rounded(px(2.))
+        .border_1()
+        .border_color(theme::darken(accent, 0.5))
+        .bg(linear_gradient(
+            180.,
+            linear_color_stop(accent, 0.),
+            linear_color_stop(theme::darken(accent, 0.18), 1.),
+        ))
+        .text_color(ink)
+        .child(body)
+}
+
+fn controls(
+    console: &Console,
+    node: NodeId,
+    accent: Hsla,
+    muted: bool,
+    cx: &mut Context<Console>,
+) -> impl IntoElement {
+    let entity: Entity<Console> = cx.entity();
+    let volume = console.mixer.volume(node);
+    let balance = volume
+        .filter(|v| v.has_balance())
+        .and(console.shown(node, Control::Balance));
+    let position = console.shown(node, Control::Fader);
+    let dragging = console
+        .drag
+        .is_some_and(|d| d.node == node && d.control == Control::Fader);
+    let level = match (dragging, position, volume) {
+        (true, Some(p), _) => Some(Volume::from_fader(p)),
+        (_, _, Some(v)) => Some(v.overall()),
+        _ => None,
+    };
+    let peak = console.mixer.peaks.get(&node).copied().unwrap_or(0.);
+    let knob_row = match balance {
+        Some(balance) => knob::render(node, balance, accent, entity.clone()).into_any_element(),
+        None => div()
+            .h(px(32.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_size(px(8.5))
+            .text_color(theme::text_faint())
+            .child("MONO")
+            .into_any_element(),
+    };
+    let mute = theme::backlit_button(("mute", key(node)), "MUTE", theme::mute_red(), muted)
+        .on_click(cx.listener(move |console, _, _, cx| {
+            console.send(console.mixer.toggle_mute(node));
+            cx.notify();
+        }));
+    div()
+        .flex()
+        .flex_col()
+        .flex_1()
+        .min_h_0()
+        .gap(px(5.))
+        .child(knob_row)
+        .child(fader::render(
+            Fader {
+                node,
+                position: volume.and(position),
+                peak,
+                muted,
+                accent,
+            },
+            entity,
+        ))
+        .child(readout(level))
+        .child(mute)
+}
+
+fn readout(level: Option<Volume>) -> impl IntoElement {
+    let (db, percent) = match level {
+        Some(v) => (format!("{} dB", format::db(v)), format::percent(v)),
+        None => ("FIXED".into(), String::new()),
+    };
+    div()
+        .flex()
+        .flex_col()
+        .items_center()
+        .py(px(2.))
+        .rounded(px(2.))
+        .border_1()
+        .border_color(theme::color(0x000000))
+        .bg(theme::color(0x08110f))
+        .font_family(theme::MONO_FONT)
+        .child(
+            div()
+                .text_size(px(11.))
+                .line_height(px(13.))
+                .text_color(theme::lcd_text())
+                .child(db),
+        )
+        .child(
+            div()
+                .text_size(px(8.5))
+                .line_height(px(10.))
+                .text_color(theme::lcd_text().opacity(0.5))
+                .child(percent),
+        )
+}

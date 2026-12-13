@@ -1,15 +1,19 @@
 //! The console window.
 
+mod fader;
 mod format;
 mod gesture;
+mod knob;
 mod menu;
 mod scale;
+mod strip;
 mod theme;
+mod tooltip;
 mod topbar;
 
 use gpui::{
-    App, Bounds, Context, Pixels, Task, Window, WindowBounds, WindowOptions, div, prelude::*, px,
-    size,
+    App, Bounds, Context, CursorStyle, DispatchPhase, MouseButton, MouseMoveEvent, MouseUpEvent,
+    Pixels, Task, Window, WindowBounds, WindowOptions, canvas, div, prelude::*, px, size,
 };
 
 use crate::backend::Backend;
@@ -113,9 +117,7 @@ impl Console {
         let pump = cx.spawn(async move |this, cx| {
             while let Ok(first) = events.recv().await {
                 let mut batch = vec![first];
-                while let Ok(event) = events.try_recv() {
-                    batch.push(event);
-                }
+                batch.extend(std::iter::from_fn(|| events.try_recv().ok()));
                 let applied = this.update(cx, |console, cx| {
                     batch.into_iter().for_each(|e| console.mixer.apply(e));
                     cx.notify();
@@ -136,12 +138,10 @@ impl Console {
         }
     }
 
-    fn toggle_menu(&mut self, menu: Menu, cx: &mut Context<Self>) {
-        self.menu = if self.menu == Some(menu) {
-            None
-        } else {
-            Some(menu)
-        };
+    /// Toggle buttons act on mouse down with `was_open` captured at render time, because the
+    /// open popover's outside-click handler has already closed it by then.
+    fn toggle_menu(&mut self, menu: Menu, was_open: bool, cx: &mut Context<Self>) {
+        self.menu = (!was_open).then_some(menu);
         cx.notify();
     }
 
@@ -255,30 +255,62 @@ impl Console {
         if self.mixer.connection == Connection::Connecting {
             return centered_note("Connecting to sound server…").into_any_element();
         }
-        match self.tab.content() {
-            TabContent::Devices(direction) => {
-                let names: Vec<String> = self
-                    .mixer
-                    .devices_shown(direction, self.filters.device(direction))
-                    .iter()
-                    .map(|d| d.description.clone())
-                    .collect();
-                div().children(names).into_any_element()
-            }
-            TabContent::Streams(direction) => {
-                let names: Vec<String> = self
-                    .mixer
-                    .streams_shown(direction, self.filters.stream(direction))
-                    .iter()
-                    .map(|s| s.app_name.clone())
-                    .collect();
-                div().children(names).into_any_element()
-            }
-            TabContent::Cards => {
-                let _ = cx;
-                div().into_any_element()
-            }
+        let strips: Vec<gpui::AnyElement> = match self.tab.content() {
+            TabContent::Devices(direction) => self
+                .mixer
+                .devices_shown(direction, self.filters.device(direction))
+                .into_iter()
+                .map(|d| strip::device(self, d, cx))
+                .collect(),
+            TabContent::Streams(direction) => self
+                .mixer
+                .streams_shown(direction, self.filters.stream(direction))
+                .into_iter()
+                .map(|s| strip::stream(self, s, cx))
+                .collect(),
+            TabContent::Cards => return div().into_any_element(),
+        };
+        if strips.is_empty() {
+            return centered_note("Nothing to show with this filter").into_any_element();
         }
+        div()
+            .id("strips")
+            .size_full()
+            .overflow_x_scroll()
+            .child(div().flex().h_full().gap(px(4.)).p(px(6.)).children(strips))
+            .into_any_element()
+    }
+
+    /// A held control follows the pointer anywhere in the window until release. Registered
+    /// every frame so a release arriving before the next frame still ends the drag.
+    fn drag_listeners(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let dragging = self.drag.is_some();
+        let console = cx.entity();
+        canvas(
+            |_, _, _| (),
+            move |_, _, window, _| {
+                if dragging {
+                    window.set_window_cursor_style(CursorStyle::ResizeUpDown);
+                }
+                let moved = console.clone();
+                window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+                    if phase != DispatchPhase::Capture {
+                        return;
+                    }
+                    moved.update(cx, |console, cx| match event.pressed_button {
+                        Some(MouseButton::Left) => console.drag_to(event.position.y, cx),
+                        _ => console.end_drag(cx),
+                    });
+                });
+                window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+                    if phase == DispatchPhase::Capture && event.button == MouseButton::Left {
+                        console.update(cx, |console, cx| console.end_drag(cx));
+                    }
+                });
+            },
+        )
+        .absolute()
+        .size_full()
     }
 }
 
@@ -296,6 +328,7 @@ fn centered_note(text: &'static str) -> impl IntoElement {
 impl Render for Console {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
+            .relative()
             .size_full()
             .flex()
             .flex_col()
@@ -303,6 +336,7 @@ impl Render for Console {
             .text_color(theme::text())
             .child(topbar::render(self, cx))
             .child(div().flex_1().min_h_0().child(self.render_body(cx)))
+            .child(self.drag_listeners(cx))
     }
 }
 
