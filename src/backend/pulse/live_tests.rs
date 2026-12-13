@@ -62,6 +62,9 @@ fn wait_for<T>(
     while Instant::now() < deadline {
         match events.try_recv() {
             Ok(event) => {
+                if let Event::StreamChanged(stream) = &event {
+                    assert_ne!(stream.app_name, "allmix", "own meter stream shown");
+                }
                 if let Some(found) = pick(&event) {
                     return found;
                 }
