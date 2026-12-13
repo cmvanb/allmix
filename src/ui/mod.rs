@@ -345,7 +345,8 @@ fn centered_note(text: &'static str) -> impl IntoElement {
 }
 
 impl Render for Console {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let compact = window.viewport_size().width < px(560.);
         div()
             .relative()
             .size_full()
@@ -353,7 +354,7 @@ impl Render for Console {
             .flex_col()
             .bg(theme::chassis())
             .text_color(theme::text())
-            .child(topbar::render(self, cx))
+            .child(topbar::render(self, compact, cx))
             .child(div().flex_1().min_h_0().child(self.render_body(cx)))
             .child(self.drag_listeners(cx))
     }

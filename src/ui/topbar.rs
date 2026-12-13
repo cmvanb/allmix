@@ -21,16 +21,16 @@ impl Choice {
     }
 }
 
-pub fn render(console: &Console, cx: &mut Context<Console>) -> impl IntoElement {
+/// `compact` tightens the layer buttons so they fit narrow windows before ellipsizing.
+pub fn render(console: &Console, compact: bool, cx: &mut Context<Console>) -> impl IntoElement {
     let tabs = Tab::ALL.map(|tab| {
         let on = console.tab == tab;
         theme::backlit_button(("tab", tab as usize), tab.label(), theme::accent(tab), on)
             .h(px(24.))
-            .w(px(78.))
             .min_w(px(36.))
             .flex_shrink(1.)
-            .px(px(6.))
-            .text_size(px(11.))
+            .px(px(if compact { 5. } else { 12. }))
+            .text_size(px(if compact { 10. } else { 11. }))
             .on_click(cx.listener(move |console, _, _, cx| console.select_tab(tab, cx)))
     });
     div()
