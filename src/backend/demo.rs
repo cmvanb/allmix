@@ -153,10 +153,10 @@ impl Server {
                 return 0.0;
             }
             let s = seed as f32;
-            let wave = 0.55
-                + 0.25 * (t * (1.3 + s * 0.17) + s).sin()
-                + 0.15 * (t * (5.1 + s * 0.31) + s * 2.0).sin()
-                + 0.05 * (t * 13.7 + s * 3.0).sin();
+            let wave = 0.3
+                + 0.12 * (t * (1.3 + s * 0.17) + s).sin()
+                + 0.1 * (t * (5.1 + s * 0.31) + s * 2.0).sin()
+                + 0.06 * (t * 13.7 + s * 3.0).sin();
             let gain = volume.map_or(1.0, |v| {
                 (v.overall().0 as f32 / Volume::NORM.0 as f32).powi(3)
             });
