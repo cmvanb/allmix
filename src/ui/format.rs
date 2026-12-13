@@ -46,6 +46,16 @@ pub fn short_name(description: &str) -> String {
     }
 }
 
+/// Lean as a console pan readout: "C" when centered, else side and percent.
+pub fn balance(balance: f32) -> String {
+    let percent = (balance.clamp(-1.0, 1.0) * 100.0).round() as i32;
+    match percent {
+        0 => "C".into(),
+        p if p < 0 => format!("L{}", -p),
+        p => format!("R{p}"),
+    }
+}
+
 pub fn latency_ms(offset_us: i64) -> String {
     let ms = offset_us as f64 / 1000.0;
     if offset_us % 1000 == 0 {
@@ -113,6 +123,19 @@ mod tests {
     #[test]
     fn short_name_keeps_descriptions_without_boilerplate() {
         assert_eq!(short_name("USB Audio Speakers"), "USB Audio Speakers");
+    }
+
+    #[test]
+    fn centered_balance_reads_c() {
+        assert_eq!(balance(0.0), "C");
+        assert_eq!(balance(0.004), "C");
+    }
+
+    #[test]
+    fn balance_reads_side_and_percent() {
+        assert_eq!(balance(-0.4), "L40");
+        assert_eq!(balance(0.25), "R25");
+        assert_eq!(balance(1.0), "R100");
     }
 
     #[test]

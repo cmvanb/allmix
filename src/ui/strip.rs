@@ -226,6 +226,10 @@ fn controls(
         (_, _, Some(v)) => Some(v.overall()),
         _ => None,
     };
+    let panning = console
+        .drag
+        .filter(|d| d.node == node && d.control == Control::Balance)
+        .map(|d| d.value);
     let peak = console.mixer.peaks.get(&node).copied().unwrap_or(0.);
     let knob_row = match balance {
         Some(balance) => knob::render(node, balance, accent, entity.clone()).into_any_element(),
@@ -261,14 +265,16 @@ fn controls(
             },
             entity,
         ))
-        .child(readout(level))
+        .child(readout(level, panning))
         .child(mute)
 }
 
-fn readout(level: Option<Volume>) -> impl IntoElement {
-    let (db, percent) = match level {
-        Some(v) => (format!("{} dB", format::db(v)), format::percent(v)),
-        None => ("FIXED".into(), String::new()),
+/// Shows the fader level, or the balance while the knob is held.
+fn readout(level: Option<Volume>, panning: Option<f32>) -> impl IntoElement {
+    let (db, percent) = match (panning, level) {
+        (Some(balance), _) => (format::balance(balance), "BAL".into()),
+        (None, Some(v)) => (format!("{} dB", format::db(v)), format::percent(v)),
+        (None, None) => ("FIXED".into(), String::new()),
     };
     div()
         .flex()
