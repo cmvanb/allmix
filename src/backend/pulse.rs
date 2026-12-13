@@ -1,6 +1,7 @@
 mod classify;
 mod convert;
 mod volume;
+mod waker;
 
 use crate::domain::model::{Command, Event};
 
