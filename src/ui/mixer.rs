@@ -30,6 +30,7 @@ pub fn render(console: &Console, cx: &mut Context<Console>) -> AnyElement {
         .id("strips")
         .size_full()
         .overflow_x_scroll()
+        .track_scroll(&console.scroll)
         .flex()
         .gap(px(14.))
         .p(px(6.))

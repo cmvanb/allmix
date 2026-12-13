@@ -17,8 +17,9 @@ mod tooltip;
 mod topbar;
 
 use gpui::{
-    App, Bounds, Context, CursorStyle, DispatchPhase, MouseButton, MouseMoveEvent, MouseUpEvent,
-    Pixels, Task, Window, WindowBounds, WindowOptions, canvas, div, prelude::*, px, size,
+    App, Bounds, Context, CursorStyle, DispatchPhase, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, Pixels, ScrollHandle, Task, Window, WindowBounds, WindowOptions, canvas, div,
+    point, prelude::*, px, size,
 };
 
 use std::time::{Duration, Instant};
@@ -52,6 +53,13 @@ struct Drag {
     value: f32,
 }
 
+/// The mixer held with the middle button: it follows the pointer sideways until release.
+#[derive(Debug, Clone, Copy)]
+struct Pan {
+    start_x: Pixels,
+    start_offset: Pixels,
+}
+
 /// At most one popover is open at a time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Menu {
@@ -68,6 +76,8 @@ pub struct Console {
     order: Order,
     /// `None` keeps the order for this run only.
     store: Option<Store>,
+    scroll: ScrollHandle,
+    pan: Option<Pan>,
     drag: Option<Drag>,
     menu: Option<Menu>,
     _events: Task<()>,
@@ -110,6 +120,8 @@ impl Console {
             filters: Filters::default(),
             order: store.as_ref().map(Store::load).unwrap_or_default(),
             store,
+            scroll: ScrollHandle::new(),
+            pan: None,
             drag: None,
             menu: None,
             _events: pump,
@@ -272,6 +284,31 @@ impl Console {
         cx.notify();
     }
 
+    fn begin_pan(&mut self, x: Pixels, cx: &mut Context<Self>) {
+        self.pan = Some(Pan {
+            start_x: x,
+            start_offset: self.scroll.offset().x,
+        });
+        cx.notify();
+    }
+
+    fn pan_to(&mut self, x: Pixels, cx: &mut Context<Self>) {
+        let Some(pan) = self.pan else {
+            return;
+        };
+        let max = self.scroll.max_offset().x;
+        let offset = (pan.start_offset + x - pan.start_x).clamp(-max, px(0.));
+        self.scroll
+            .set_offset(point(offset, self.scroll.offset().y));
+        cx.notify();
+    }
+
+    fn end_pan(&mut self, cx: &mut Context<Self>) {
+        if self.pan.take().is_some() {
+            cx.notify();
+        }
+    }
+
     fn render_body(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
         if self.mixer.connection == Connection::Connecting {
             return centered_note("Connecting to sound server…").into_any_element();
@@ -282,17 +319,33 @@ impl Console {
         }
     }
 
-    /// A held control follows the pointer anywhere in the window until release. Registered
-    /// every frame so a release arriving before the next frame still ends the drag.
+    /// A held control or a panned mixer follows the pointer anywhere in the window until
+    /// release. Registered every frame so a release arriving before the next frame still ends
+    /// the gesture.
     fn drag_listeners(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let dragging = self.drag.is_some();
+        let panning = self.pan.is_some();
+        let pannable = self.tab == Tab::Mixer;
+        let scroll = self.scroll.clone();
         let console = cx.entity();
         canvas(
             |_, _, _| (),
             move |_, _, window, _| {
                 if dragging {
                     window.set_window_cursor_style(CursorStyle::ResizeUpDown);
+                } else if panning {
+                    window.set_window_cursor_style(CursorStyle::ClosedHand);
                 }
+                let pressed = console.clone();
+                window.on_mouse_event(move |event: &MouseDownEvent, phase, _, cx| {
+                    if phase == DispatchPhase::Capture
+                        && event.button == MouseButton::Middle
+                        && pannable
+                        && scroll.bounds().contains(&event.position)
+                    {
+                        pressed.update(cx, |console, cx| console.begin_pan(event.position.x, cx));
+                    }
+                });
                 let moved = console.clone();
                 window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
                     if phase != DispatchPhase::Capture {
@@ -300,13 +353,22 @@ impl Console {
                     }
                     moved.update(cx, |console, cx| match event.pressed_button {
                         Some(MouseButton::Left) => console.drag_to(event.position.y, cx),
-                        _ => console.end_drag(cx),
+                        Some(MouseButton::Middle) => console.pan_to(event.position.x, cx),
+                        _ => {
+                            console.end_drag(cx);
+                            console.end_pan(cx);
+                        }
                     });
                 });
                 window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
-                    if phase == DispatchPhase::Capture && event.button == MouseButton::Left {
-                        console.update(cx, |console, cx| console.end_drag(cx));
+                    if phase != DispatchPhase::Capture {
+                        return;
                     }
+                    console.update(cx, |console, cx| match event.button {
+                        MouseButton::Left => console.end_drag(cx),
+                        MouseButton::Middle => console.end_pan(cx),
+                        _ => {}
+                    });
                 });
             },
         )
