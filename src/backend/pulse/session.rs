@@ -92,6 +92,7 @@ impl Session {
         shared.borrow_mut().connected(Link {
             introspector: self.context.introspect(),
             restore,
+            client: self.context.get_index(),
         });
     }
 

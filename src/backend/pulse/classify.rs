@@ -37,6 +37,12 @@ pub fn is_mixer_stream(props: &Proplist) -> bool {
         .is_some_and(|id| MIXERS.contains(&id.as_str()))
 }
 
+/// pipewire-pulse gives sample playback the cached sample's properties, so a
+/// feedback sound is recognizable only by the client that requested it.
+pub fn is_own_stream(client: Option<u32>, own_client: Option<u32>) -> bool {
+    client.is_some() && client == own_client
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct StreamLabels {
     pub app_name: String,
@@ -101,6 +107,18 @@ mod tests {
         ] {
             assert!(is_mixer_stream(&props(&[(APPLICATION_ID, id)])), "{id}");
         }
+    }
+
+    #[test]
+    fn streams_of_our_own_connection_are_hidden() {
+        assert!(is_own_stream(Some(7), Some(7)));
+        assert!(!is_own_stream(Some(8), Some(7)));
+    }
+
+    #[test]
+    fn clientless_streams_are_not_ours() {
+        assert!(!is_own_stream(None, None));
+        assert!(!is_own_stream(None, Some(7)));
     }
 
     #[test]

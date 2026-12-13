@@ -12,6 +12,7 @@ use libpulse_binding::context::introspect::{
 use libpulse_binding::context::subscribe::{Facility, Operation};
 use libpulse_binding::def::Device as DeviceType;
 
+use super::classify::is_own_stream;
 use super::convert;
 use crate::domain::model::{
     Card, CardId, Device, DeviceId, Direction, Encoding, Event, NodeId, Stream, StreamId,
@@ -24,6 +25,8 @@ pub struct Link {
     pub introspector: Introspector,
     /// module-device-restore, which stores each sink's passthrough formats.
     pub restore: DeviceRestore,
+    /// This connection's client index on the server.
+    pub client: Option<u32>,
 }
 
 pub struct Shared {
@@ -234,6 +237,9 @@ impl Shared {
     }
 
     fn sink_input(&mut self, info: &SinkInputInfo) {
+        if is_own_stream(info.client, self.link.as_ref().and_then(|l| l.client)) {
+            return;
+        }
         if let Some(stream) = convert::sink_input(info) {
             self.update_stream(stream);
         }
