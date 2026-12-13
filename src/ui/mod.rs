@@ -17,8 +17,7 @@ mod topbar;
 
 use gpui::{
     App, Bounds, Context, CursorStyle, DispatchPhase, MouseButton, MouseMoveEvent, MouseUpEvent,
-    Pixels, SharedString, Task, Window, WindowBounds, WindowOptions, canvas, div, prelude::*, px,
-    size,
+    Pixels, Task, Window, WindowBounds, WindowOptions, canvas, div, prelude::*, px, size,
 };
 
 use std::time::{Duration, Instant};
@@ -117,8 +116,6 @@ pub struct Console {
     filters: Filters,
     drag: Option<Drag>,
     menu: Option<Menu>,
-    /// Event sound played on output devices after a fader change; `None` disables it.
-    feedback: Option<SharedString>,
     _events: Task<()>,
     _config: Option<Task<()>>,
 }
@@ -158,7 +155,6 @@ impl Console {
             filters: Filters::default(),
             drag: None,
             menu: None,
-            feedback: Some("audio-volume-change".into()),
             _events: pump,
             _config: watch.map(|watch| Self::follow_config(watch, cx)),
         }
@@ -263,10 +259,11 @@ impl Console {
     }
 
     fn sound_feedback(&self, device: Option<DeviceId>) {
-        if let (Some(device), Some(sound)) = (device, &self.feedback) {
+        let feedback = &config::active().feedback;
+        if let (Some(device), true) = (device, feedback.enabled) {
             self.backend.send(Command::PlayFeedback {
                 device,
-                sound: sound.to_string(),
+                sound: feedback.sound.clone(),
             });
         }
     }
