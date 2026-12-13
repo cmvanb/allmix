@@ -44,18 +44,22 @@ To update, commit your changes and run `makepkg -si` again.
 
 | Tab | Shows |
 |---|---|
+| Mixer | Every strip in one row, grouped in four sections |
+| Configuration | Card profiles |
+
+| Section | Strips |
+|---|---|
 | Outputs | Sinks: speakers, headphones, HDMI |
 | Playback | Applications that play sound |
 | Inputs | Sources: microphones, line inputs |
 | Recording | Applications that record sound |
-| Configuration | Card profiles |
 
 Each strip has a fader, a balance knob, a level meter, and a **MUTE** key.
 Device strips have a **DEFAULT** key and a **SETUP** popover with the port,
 latency offset, and passthrough formats.
 Application strips have a **PLAYS ON** or **RECORDS FROM** key that moves
 the stream to another device.
-**SHOW** in the top bar filters devices and streams, as in pavucontrol.
+**SHOW** in the top bar filters each section, as in pavucontrol.
 
 | Gesture | Effect |
 |---|---|
@@ -63,6 +67,13 @@ the stream to another device.
 | Mouse wheel on a fader | Change volume by 2% per notch |
 | Double-click a fader | Return to 0 dB |
 | Double-click a knob | Center the balance |
+| Drag a strip's label | Move the strip within its section |
+| Hold the middle button and move | Scroll the mixer sideways |
+
+allmix saves the strip order in `$XDG_STATE_HOME/allmix/order.toml`, which
+defaults to `~/.local/state/allmix/order.toml`.
+Devices keep their place by sink or source name, applications by app name.
+The demo does not read or write this file.
 
 When you change an output device's volume, allmix plays a short sound on
 that device at its new volume.
