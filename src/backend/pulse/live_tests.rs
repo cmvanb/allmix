@@ -124,3 +124,73 @@ fn null_sink_follows_volume_and_mute_commands() {
     });
     assert_eq!(pactl(&["get-default-sink"]), default_sink);
 }
+
+/// Plays `sound` on a fresh null sink until its monitor meter hears it.
+fn feedback_is_heard(sound: &str, suffix: &str) {
+    const AUDIBLE: f32 = 0.01;
+    const RESEND: Duration = Duration::from_millis(300);
+    const SETTLE: Duration = Duration::from_millis(500);
+
+    let default_sink = pactl(&["get-default-sink"]);
+    let name = format!("allmix_test_{}_{suffix}", std::process::id());
+    let (backend, events) = crate::backend::spawn();
+    wait_for(&events, "Connected", |e| {
+        (*e == Event::Connected).then_some(())
+    });
+    let sink = NullSink::load(&name, &default_sink);
+    let device = wait_for(&events, "null sink", changed(&name));
+
+    let no_feedback_stream = |event: &Event| {
+        if let Event::StreamChanged(stream) = event {
+            assert_ne!(stream.device, Some(device.id), "feedback stream shown");
+        }
+    };
+    let deadline = Instant::now() + TIMEOUT;
+    let mut next_send = Instant::now();
+    let mut heard = None;
+    while heard.is_none() && Instant::now() < deadline {
+        if Instant::now() >= next_send {
+            backend.send(Command::PlayFeedback {
+                device: device.id,
+                sound: sound.to_owned(),
+            });
+            next_send += RESEND;
+        }
+        match events.try_recv() {
+            Ok(event) => {
+                no_feedback_stream(&event);
+                if let Event::Peak(NodeId::Device(id), level) = event
+                    && id == device.id
+                    && level > AUDIBLE
+                {
+                    heard = Some(level);
+                }
+            }
+            Err(_) => std::thread::sleep(Duration::from_millis(5)),
+        }
+    }
+    let settle = Instant::now() + SETTLE;
+    while Instant::now() < settle {
+        match events.try_recv() {
+            Ok(event) => no_feedback_stream(&event),
+            Err(_) => std::thread::sleep(Duration::from_millis(5)),
+        }
+    }
+
+    drop(sink);
+    assert_eq!(pactl(&["get-default-sink"]), default_sink);
+    let level = heard.unwrap_or_else(|| panic!("{sound:?} was not heard on {name}"));
+    eprintln!("{sound:?} peaked at {level:.3} on {name}");
+}
+
+#[test]
+#[ignore = "needs a running PulseAudio or pipewire-pulse server"]
+fn feedback_plays_the_cached_event_sound() {
+    feedback_is_heard("audio-volume-change", "cached");
+}
+
+#[test]
+#[ignore = "needs a running PulseAudio or pipewire-pulse server"]
+fn feedback_falls_back_to_a_blip_for_unknown_sounds() {
+    feedback_is_heard("allmix-no-such-sound", "blip");
+}

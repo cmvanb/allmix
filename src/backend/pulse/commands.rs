@@ -7,6 +7,7 @@ use libpulse_binding::context::Context;
 use libpulse_binding::context::introspect::Introspector;
 use libpulse_binding::volume::ChannelVolumes as PulseVolumes;
 
+use super::feedback::Feedback;
 use super::formats;
 use super::state::Shared;
 use super::volume::to_pulse;
@@ -119,7 +120,12 @@ pub fn plan(command: Command, known: &Shared) -> Option<Request> {
 
 /// Sends a request without waiting for its outcome; the server's change events
 /// report the result.
-pub fn execute(request: Request, context: &mut Context, introspector: &mut Introspector) {
+pub fn execute(
+    request: Request,
+    context: &mut Context,
+    introspector: &mut Introspector,
+    feedback: &mut Feedback,
+) {
     let i = introspector;
     match request {
         Request::Volume(target, index, volume) => drop(match target {
@@ -164,7 +170,7 @@ pub fn execute(request: Request, context: &mut Context, introspector: &mut Intro
                 eprintln!("allmix: cannot save sink formats: {e}");
             }
         }
-        Request::PlayFeedback { .. } => {}
+        Request::PlayFeedback { sink, sound } => feedback.play(context, &sink, &sound),
     }
 }
 

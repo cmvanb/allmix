@@ -7,6 +7,7 @@ use libpulse_binding::proplist::Proplist;
 use libpulse_binding::proplist::properties::{APPLICATION_ID, APPLICATION_NAME};
 
 use super::commands;
+use super::feedback::Feedback;
 use super::meters::Meters;
 use super::state::{Link, SharedRef};
 use crate::domain::model::Command;
@@ -17,6 +18,7 @@ pub struct Session {
     context: Context,
     started: bool,
     meters: Meters,
+    feedback: Feedback,
 }
 
 impl Session {
@@ -29,6 +31,7 @@ impl Session {
             context,
             started: false,
             meters: Meters::default(),
+            feedback: Feedback::default(),
         })
     }
 
@@ -45,7 +48,12 @@ impl Session {
             return;
         };
         if let Some(link) = known.link.as_mut() {
-            commands::execute(request, &mut self.context, &mut link.introspector);
+            commands::execute(
+                request,
+                &mut self.context,
+                &mut link.introspector,
+                &mut self.feedback,
+            );
         }
     }
 
