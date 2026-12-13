@@ -106,11 +106,9 @@ impl ChannelVolumes {
             .channels
             .iter()
             .map(|&(c, v)| {
-                let scaled = if max == 0 {
-                    target.0
-                } else {
-                    (v.0 as u64 * target.0 as u64 / max) as u32
-                };
+                let scaled = (v.0 as u64 * target.0 as u64)
+                    .checked_div(max)
+                    .map_or(target.0, |s| s as u32);
                 (c, Volume(scaled))
             })
             .collect();
