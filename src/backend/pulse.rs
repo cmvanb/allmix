@@ -1,3 +1,5 @@
+mod volume;
+
 use crate::domain::model::{Command, Event};
 
 pub fn spawn(_commands: async_channel::Receiver<Command>) -> async_channel::Receiver<Event> {
