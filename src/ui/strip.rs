@@ -178,11 +178,7 @@ fn scribble(
     subtitle: Option<String>,
     full: impl Into<SharedString>,
 ) -> impl IntoElement {
-    let ink = if accent.l < 0.4 {
-        theme::text()
-    } else {
-        theme::ink()
-    };
+    let ink = theme::legible_on(accent, theme::text(), theme::ink());
     let title = div()
         .w(px(SCRIBBLE_TEXT_W))
         .text_size(px(10.))

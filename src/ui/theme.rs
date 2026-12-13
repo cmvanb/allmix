@@ -190,3 +190,54 @@ pub fn backlit_button(
         .hover(move |s| s.bg(lighten(key, 0.08)))
     }
 }
+
+/// Whichever of `a` and `b` reads better on `background`.
+pub fn legible_on(background: Hsla, a: Hsla, b: Hsla) -> Hsla {
+    if contrast(background, a) >= contrast(background, b) {
+        a
+    } else {
+        b
+    }
+}
+
+/// WCAG contrast ratio between two colors.
+fn contrast(x: Hsla, y: Hsla) -> f32 {
+    let (lx, ly) = (luminance(x), luminance(y));
+    (lx.max(ly) + 0.05) / (lx.min(ly) + 0.05)
+}
+
+fn luminance(color: Hsla) -> f32 {
+    let rgb = color.to_rgb();
+    let linear = |c: f32| {
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * linear(rgb.r) + 0.7152 * linear(rgb.g) + 0.0722 * linear(rgb.b)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DARK: u32 = 0x1b2030;
+    const LIGHT: u32 = 0xf3e8d6;
+
+    fn hex(value: u32) -> Hsla {
+        gpui::rgb(value).into()
+    }
+
+    #[test]
+    fn light_text_wins_on_a_dark_strip() {
+        let picked = legible_on(hex(0x173779), hex(DARK), hex(LIGHT));
+        assert_eq!(picked, hex(LIGHT));
+    }
+
+    #[test]
+    fn dark_text_wins_on_a_light_strip() {
+        let picked = legible_on(hex(0x99ccff), hex(LIGHT), hex(DARK));
+        assert_eq!(picked, hex(DARK));
+    }
+}
