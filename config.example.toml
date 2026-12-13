@@ -49,7 +49,7 @@ fader_cap = "#b4b6bb"
 knob = "#3c3f44"
 
 [feedback]
-# Play a sound on an output device when its fader is released.
+# Play a sound on an output device when its fader moves.
 enabled = true
 # Sound-theme event name, played from the server's sample cache.
 sound = "audio-volume-change"

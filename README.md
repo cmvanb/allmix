@@ -66,8 +66,8 @@ the stream to another device.
 
 When you change an output device's volume, allmix plays a short sound on
 that device at its new volume.
-The sound plays when you release a fader, on each wheel notch, and on
-double-click.
+The sound repeats while you drag a fader, and plays on each wheel notch and
+on double-click.
 Set `enabled = false` under `[feedback]` to turn it off.
 
 ## Configure it

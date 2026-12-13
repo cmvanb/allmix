@@ -248,12 +248,12 @@ impl Console {
         drag.value = value;
         let drag = *drag;
         self.set(drag.node, drag.control, value);
+        self.sound_feedback(feedback::target(drag.node, drag.control));
         cx.notify();
     }
 
     fn end_drag(&mut self, cx: &mut Context<Self>) {
-        if let Some(drag) = self.drag.take() {
-            self.sound_feedback(feedback::on_release(&drag));
+        if self.drag.take().is_some() {
             cx.notify();
         }
     }
