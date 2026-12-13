@@ -184,19 +184,20 @@ fn paint_slot(bounds: Bounds<Pixels>, travel: Pixels, enabled: bool, window: &mu
         px(2.5),
         fill,
         px(1.),
-        theme::color(0x000000),
+        theme::shadow(),
         BorderStyle::Solid,
     ));
 }
 
 fn paint_cap(center: gpui::Point<Pixels>, accent: Hsla, window: &mut Window) {
+    let cap = theme::fader_cap();
     let bounds = Bounds::centered_at(center, size(px(CAP_W), px(CAP_H)));
     let radius = Corners::all(px(3.));
     window.paint_drop_shadows(
         bounds,
         radius,
         &[BoxShadow {
-            color: theme::color(0x000000).opacity(0.7),
+            color: theme::shadow().opacity(0.7),
             offset: point(px(0.), px(4.)),
             blur_radius: px(5.),
             spread_radius: px(0.),
@@ -208,11 +209,11 @@ fn paint_cap(center: gpui::Point<Pixels>, accent: Hsla, window: &mut Window) {
         radius,
         linear_gradient(
             180.,
-            linear_color_stop(theme::color(0xe6e7ea), 0.),
-            linear_color_stop(theme::color(0x7d8086), 1.),
+            linear_color_stop(theme::lighten(cap, 0.68), 0.),
+            linear_color_stop(theme::darken(cap, 0.29), 1.),
         ),
         px(1.),
-        theme::color(0x1c1d20),
+        theme::darken(cap, 0.84),
         BorderStyle::Solid,
     ));
     let lower = Bounds::new(
@@ -229,11 +230,11 @@ fn paint_cap(center: gpui::Point<Pixels>, accent: Hsla, window: &mut Window) {
         },
         linear_gradient(
             180.,
-            linear_color_stop(theme::color(0x9a9da3), 0.),
-            linear_color_stop(theme::color(0x5e6166), 1.),
+            linear_color_stop(theme::darken(cap, 0.14), 0.),
+            linear_color_stop(theme::darken(cap, 0.47), 1.),
         ),
         px(0.),
-        theme::color(0x000000),
+        theme::shadow(),
         BorderStyle::Solid,
     ));
     for offset in [-12., -8., -4., 5., 9., 13.] {
@@ -242,10 +243,10 @@ fn paint_cap(center: gpui::Point<Pixels>, accent: Hsla, window: &mut Window) {
             point(bounds.left() + px(4.), y),
             size(px(CAP_W - 8.), px(1.)),
         );
-        window.paint_quad(gpui::fill(groove, theme::color(0x000000).opacity(0.22)));
+        window.paint_quad(gpui::fill(groove, theme::shadow().opacity(0.22)));
         window.paint_quad(gpui::fill(
             groove + point(px(0.), px(1.)),
-            theme::color(0xffffff).opacity(0.18),
+            theme::lighten(cap, 0.9).opacity(0.18),
         ));
     }
     let line = Bounds::new(

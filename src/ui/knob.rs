@@ -44,17 +44,18 @@ fn dial(node: NodeId, balance: f32, accent: Hsla, console: Entity<Console>) -> i
         move |bounds, hitbox, window, _| {
             let center = bounds.center();
             paint_ring(center, balance, accent, window);
+            let knob = theme::knob();
             let body = Bounds::centered_at(center, size(px(KNOB - 6.), px(KNOB - 6.)));
             window.paint_quad(quad(
                 body,
                 px((KNOB - 6.) / 2.),
                 linear_gradient(
                     180.,
-                    linear_color_stop(theme::color(0x55585e), 0.),
-                    linear_color_stop(theme::color(0x23252a), 1.),
+                    linear_color_stop(theme::lighten(knob, 0.13), 0.),
+                    linear_color_stop(theme::darken(knob, 0.4), 1.),
                 ),
                 px(1.),
-                theme::color(0x0a0a0c),
+                theme::darken(knob, 0.83),
                 BorderStyle::Solid,
             ));
             let angle = gesture::knob_angle(balance).to_radians();

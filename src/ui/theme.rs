@@ -2,7 +2,7 @@
 
 use gpui::{
     BoxShadow, Div, Hsla, SharedString, Stateful, div, hsla, linear_color_stop, linear_gradient,
-    point, prelude::*, px, rgb,
+    point, prelude::*, px,
 };
 
 use crate::config::{self, Colors};
@@ -23,12 +23,12 @@ pub fn mono_font() -> SharedString {
     config::active().font.mono.clone().into()
 }
 
-pub fn color(hex: u32) -> Hsla {
-    rgb(hex).into()
-}
-
 pub fn background() -> Hsla {
     colors().background
+}
+
+pub fn bar() -> Hsla {
+    colors().bar
 }
 
 pub fn panel() -> Hsla {
@@ -41,6 +41,27 @@ pub fn panel_edge() -> Hsla {
 
 pub fn recess() -> Hsla {
     colors().recess
+}
+
+pub fn popover() -> Hsla {
+    colors().popover
+}
+
+pub fn button() -> Hsla {
+    colors().button
+}
+
+pub fn hover() -> Hsla {
+    colors().hover
+}
+
+pub fn shadow() -> Hsla {
+    colors().shadow
+}
+
+/// Dark labels on lit keys and scribble strips.
+pub fn ink() -> Hsla {
+    darken(recess(), 0.07)
 }
 
 pub fn text() -> Hsla {
@@ -79,6 +100,14 @@ pub fn meter_high() -> Hsla {
     colors().meter_high
 }
 
+pub fn fader_cap() -> Hsla {
+    colors().fader_cap
+}
+
+pub fn knob() -> Hsla {
+    colors().knob
+}
+
 /// Scribble-strip backlight per tab, so the layer is recognizable at a glance.
 pub fn accent(tab: Tab) -> Hsla {
     let colors = colors();
@@ -89,6 +118,16 @@ pub fn accent(tab: Tab) -> Hsla {
         Tab::Recording => colors.recording,
         Tab::Configuration => colors.configuration,
     }
+}
+
+/// Moves lightness `amount` of the way to white.
+pub fn lighten(color: Hsla, amount: f32) -> Hsla {
+    hsla(
+        color.h,
+        color.s,
+        (color.l + (1.0 - color.l) * amount).min(1.0),
+        color.a,
+    )
 }
 
 pub fn darken(color: Hsla, amount: f32) -> Hsla {
@@ -137,16 +176,17 @@ pub fn backlit_button(
             linear_color_stop(darken(lit, 0.25), 1.),
         ))
         .border_color(darken(lit, 0.45))
-        .text_color(color(0x101114))
+        .text_color(ink())
         .shadow(glow(lit))
     } else {
+        let key = button();
         base.bg(linear_gradient(
             180.,
-            linear_color_stop(color(0x34373c), 0.),
-            linear_color_stop(color(0x26282c), 1.),
+            linear_color_stop(lighten(key, 0.05), 0.),
+            linear_color_stop(darken(key, 0.11), 1.),
         ))
-        .border_color(color(0x111214))
+        .border_color(darken(key, 0.6))
         .text_color(darken(lit, 0.15).opacity(0.75))
-        .hover(|s| s.bg(color(0x3a3d42)))
+        .hover(move |s| s.bg(lighten(key, 0.08)))
     }
 }

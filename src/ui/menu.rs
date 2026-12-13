@@ -29,11 +29,11 @@ pub fn panel() -> Div {
         .rounded(px(5.))
         .border_1()
         .border_color(theme::panel_edge())
-        .bg(theme::color(0x1d1f23))
+        .bg(theme::popover())
         .text_size(px(12.))
         .text_color(theme::text())
         .shadow(vec![BoxShadow {
-            color: theme::color(0x000000).opacity(0.6),
+            color: theme::shadow().opacity(0.6),
             offset: point(px(0.), px(6.)),
             blur_radius: px(16.),
             spread_radius: px(0.),
@@ -81,7 +81,7 @@ pub fn choice(
         .py(px(3.))
         .rounded(px(3.))
         .cursor_pointer()
-        .hover(|s| s.bg(theme::color(0x2c2f34)))
+        .hover(|s| s.bg(theme::hover()))
         .text_color(if available {
             theme::text()
         } else {

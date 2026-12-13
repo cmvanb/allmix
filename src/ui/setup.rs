@@ -79,8 +79,8 @@ fn latency(console: &Console, device: &Device, cx: &mut Context<Console>) -> Opt
         .h(px(22.))
         .rounded(px(2.))
         .border_1()
-        .border_color(theme::color(0x000000))
-        .bg(theme::color(0x08110f))
+        .border_color(theme::shadow())
+        .bg(theme::recess())
         .font_family(theme::mono_font())
         .text_size(px(11.))
         .text_color(theme::lcd())
@@ -131,7 +131,7 @@ fn passthrough(device: &Device, enabled: &BTreeSet<Encoding>, cx: &mut Context<C
                 if on {
                     d.bg(theme::default())
                         .border_color(theme::default())
-                        .text_color(theme::color(0x0b0c0e))
+                        .text_color(theme::ink())
                         .child("✓")
                 } else {
                     d.border_color(theme::text_faint())
@@ -147,7 +147,7 @@ fn passthrough(device: &Device, enabled: &BTreeSet<Encoding>, cx: &mut Context<C
             .py(px(3.))
             .rounded(px(3.))
             .cursor_pointer()
-            .hover(|s| s.bg(theme::color(0x2c2f34)))
+            .hover(|s| s.bg(theme::hover()))
             .child(check)
             .child(encoding.label())
             .on_click(cx.listener(move |console, _, _, _| {

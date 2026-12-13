@@ -165,7 +165,7 @@ fn frame(node: NodeId) -> gpui::Stateful<Div> {
         .border_color(theme::panel_edge())
         .bg(linear_gradient(
             180.,
-            linear_color_stop(theme::color(0x272a2f), 0.),
+            linear_color_stop(theme::lighten(theme::panel(), 0.03), 0.),
             linear_color_stop(theme::panel(), 1.),
         ))
 }
@@ -181,7 +181,7 @@ fn scribble(
     let ink = if accent.l < 0.4 {
         theme::text()
     } else {
-        theme::color(0x0b0c0e)
+        theme::ink()
     };
     let title = div()
         .w(px(SCRIBBLE_TEXT_W))
@@ -305,8 +305,8 @@ fn readout(level: Option<Volume>, panning: Option<f32>) -> impl IntoElement {
         .py(px(2.))
         .rounded(px(2.))
         .border_1()
-        .border_color(theme::color(0x000000))
-        .bg(theme::color(0x08110f))
+        .border_color(theme::shadow())
+        .bg(theme::recess())
         .font_family(theme::mono_font())
         .child(
             div()
