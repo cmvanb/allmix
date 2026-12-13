@@ -293,7 +293,10 @@ impl Console {
             .id("strips")
             .size_full()
             .overflow_x_scroll()
-            .child(div().flex().h_full().gap(px(4.)).p(px(6.)).children(strips))
+            .flex()
+            .gap(px(4.))
+            .p(px(6.))
+            .children(strips)
             .into_any_element()
     }
 
