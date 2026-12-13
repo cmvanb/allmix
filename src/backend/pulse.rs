@@ -105,6 +105,9 @@ fn run(commands: async_channel::Receiver<Command>, events: async_channel::Sender
                 live.execute(command, &shared);
             }
         }
+        if let Some(live) = session.as_mut() {
+            live.update_meters(&shared);
+        }
     }
     if let Some(live) = session.take() {
         live.close(&shared);

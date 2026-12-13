@@ -1,9 +1,117 @@
 //! Peak meters: one PEAK_DETECT record stream per metered node, like pavucontrol.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::{Rc, Weak};
 
-use super::state::Shared;
+use libpulse_binding::context::Context;
+use libpulse_binding::def::BufferAttr;
+use libpulse_binding::sample::{Format, Spec};
+use libpulse_binding::stream::{FlagSet, PeekResult, State, Stream};
+
+use super::session::app_proplist;
+use super::state::{Shared, SharedRef};
 use crate::domain::model::{Direction, NodeId};
+
+/// The meter streams of one connection; dropping it disconnects them all.
+#[derive(Default)]
+pub struct Meters {
+    live: HashMap<NodeId, Meter>,
+}
+
+struct Meter {
+    spec: MeterSpec,
+    stream: Rc<RefCell<Stream>>,
+}
+
+impl Meters {
+    /// Opens meters for new nodes, closes stale ones, and reopens moved or failed ones.
+    pub fn reconcile(&mut self, context: &mut Context, shared: &SharedRef) {
+        let wanted = wanted(&shared.borrow());
+        self.live.retain(|node, meter| {
+            wanted.get(node) == Some(&meter.spec)
+                && !matches!(
+                    meter.stream.borrow().get_state(),
+                    State::Failed | State::Terminated
+                )
+        });
+        let sink = Rc::downgrade(shared);
+        for (node, spec) in wanted {
+            if self.live.contains_key(&node) {
+                continue;
+            }
+            if let Some(stream) = open(context, node, spec, sink.clone()) {
+                self.live.insert(node, Meter { spec, stream });
+            }
+        }
+    }
+}
+
+fn open(
+    context: &mut Context,
+    node: NodeId,
+    spec: MeterSpec,
+    shared: Weak<RefCell<Shared>>,
+) -> Option<Rc<RefCell<Stream>>> {
+    let sample_spec = Spec {
+        format: Format::FLOAT32NE,
+        channels: 1,
+        rate: 25,
+    };
+    let mut props = app_proplist()?;
+    let mut stream =
+        Stream::new_with_proplist(context, "Peak detect", &sample_spec, None, &mut props)?;
+    if let Some(sink_input) = spec.monitor_stream {
+        stream.set_monitor_stream(sink_input).ok()?;
+    }
+    let stream = Rc::new(RefCell::new(stream));
+    let this = Rc::downgrade(&stream);
+    stream
+        .borrow_mut()
+        .set_read_callback(Some(Box::new(move |_| {
+            let Some(stream) = this.upgrade() else { return };
+            let Some(level) = drain(&mut stream.borrow_mut()) else {
+                return;
+            };
+            if let Some(shared) = shared.upgrade() {
+                shared.borrow().peak(node, level);
+            }
+        })));
+    let attr = BufferAttr {
+        maxlength: u32::MAX,
+        tlength: u32::MAX,
+        prebuf: u32::MAX,
+        minreq: u32::MAX,
+        fragsize: size_of::<f32>() as u32,
+    };
+    let flags = FlagSet::PEAK_DETECT
+        | FlagSet::ADJUST_LATENCY
+        | FlagSet::DONT_MOVE
+        | FlagSet::DONT_INHIBIT_AUTO_SUSPEND;
+    stream
+        .borrow_mut()
+        .connect_record(Some(&spec.source.to_string()), Some(&attr), flags)
+        .ok()?;
+    Some(stream)
+}
+
+/// Consumes everything readable and returns its peak, if there was audio data.
+fn drain(stream: &mut Stream) -> Option<f32> {
+    let mut level = None;
+    loop {
+        match stream.peek() {
+            Ok(PeekResult::Data(samples)) => {
+                let peak = peak_level(samples);
+                level = Some(level.map_or(peak, |l: f32| l.max(peak)));
+            }
+            Ok(PeekResult::Hole(_)) => {}
+            Ok(PeekResult::Empty) | Err(_) => return level,
+        }
+        if stream.discard().is_err() {
+            return level;
+        }
+    }
+}
 
 /// Where a meter records: a source, optionally narrowed to one sink input.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

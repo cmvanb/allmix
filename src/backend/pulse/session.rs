@@ -7,6 +7,7 @@ use libpulse_binding::proplist::Proplist;
 use libpulse_binding::proplist::properties::{APPLICATION_ID, APPLICATION_NAME};
 
 use super::commands;
+use super::meters::Meters;
 use super::state::{Link, SharedRef};
 use crate::domain::model::Command;
 
@@ -15,6 +16,7 @@ pub const APP_ID: &str = "allmix";
 pub struct Session {
     context: Context,
     started: bool,
+    meters: Meters,
 }
 
 impl Session {
@@ -26,6 +28,7 @@ impl Session {
         Some(Session {
             context,
             started: false,
+            meters: Meters::default(),
         })
     }
 
@@ -43,6 +46,12 @@ impl Session {
         };
         if let Some(link) = known.link.as_mut() {
             commands::execute(request, &mut self.context, &mut link.introspector);
+        }
+    }
+
+    pub fn update_meters(&mut self, shared: &SharedRef) {
+        if self.is_ready() && std::mem::take(&mut shared.borrow_mut().meters_dirty) {
+            self.meters.reconcile(&mut self.context, shared);
         }
     }
 
@@ -79,6 +88,7 @@ impl Session {
     }
 
     pub fn close(mut self, shared: &SharedRef) {
+        self.meters = Meters::default();
         // Disconnect first so no callback can reach closures freed below.
         self.context.set_subscribe_callback(None);
         self.context.disconnect();
