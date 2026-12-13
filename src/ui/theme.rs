@@ -114,7 +114,7 @@ pub fn backlit_button(
         .text_size(px(10.))
         .font_weight(gpui::FontWeight::BOLD)
         .cursor_pointer()
-        .child(label.into());
+        .child(div().min_w_0().truncate().child(label.into()));
     if on {
         base.bg(linear_gradient(
             180.,

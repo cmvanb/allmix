@@ -26,8 +26,10 @@ pub fn render(console: &Console, cx: &mut Context<Console>) -> impl IntoElement 
         let on = console.tab == tab;
         theme::backlit_button(("tab", tab as usize), tab.label(), theme::accent(tab), on)
             .h(px(24.))
-            .min_w(px(78.))
-            .px(px(10.))
+            .w(px(78.))
+            .min_w(px(36.))
+            .flex_shrink(1.)
+            .px(px(6.))
             .text_size(px(11.))
             .on_click(cx.listener(move |console, _, _, cx| console.select_tab(tab, cx)))
     });
@@ -42,7 +44,14 @@ pub fn render(console: &Console, cx: &mut Context<Console>) -> impl IntoElement 
         .border_b_1()
         .border_color(theme::color(0x0a0a0c))
         .bg(theme::color(0x1d1e22))
-        .child(div().flex().gap(px(4.)).children(tabs))
+        .child(
+            div()
+                .flex()
+                .flex_shrink(1.)
+                .min_w_0()
+                .gap(px(4.))
+                .children(tabs),
+        )
         .children(filter(console, cx))
 }
 
@@ -111,6 +120,7 @@ fn filter(console: &Console, cx: &mut Context<Console>) -> Option<AnyElement> {
     Some(
         div()
             .relative()
+            .flex_none()
             .child(button)
             .children(list)
             .into_any_element(),
