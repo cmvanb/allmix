@@ -2,6 +2,7 @@
 
 mod cards;
 mod fader;
+mod feedback;
 mod format;
 mod gesture;
 mod knob;
@@ -16,7 +17,8 @@ mod topbar;
 
 use gpui::{
     App, Bounds, Context, CursorStyle, DispatchPhase, MouseButton, MouseMoveEvent, MouseUpEvent,
-    Pixels, Task, Window, WindowBounds, WindowOptions, canvas, div, prelude::*, px, size,
+    Pixels, SharedString, Task, Window, WindowBounds, WindowOptions, canvas, div, prelude::*, px,
+    size,
 };
 
 use std::time::{Duration, Instant};
@@ -113,6 +115,8 @@ pub struct Console {
     filters: Filters,
     drag: Option<Drag>,
     menu: Option<Menu>,
+    /// Event sound played on output devices after a fader change; `None` disables it.
+    feedback: Option<SharedString>,
     _events: Task<()>,
 }
 
@@ -150,6 +154,7 @@ impl Console {
             filters: Filters::default(),
             drag: None,
             menu: None,
+            feedback: Some("audio-volume-change".into()),
             _events: pump,
         }
     }
@@ -232,8 +237,18 @@ impl Console {
     }
 
     fn end_drag(&mut self, cx: &mut Context<Self>) {
-        if self.drag.take().is_some() {
+        if let Some(drag) = self.drag.take() {
+            self.sound_feedback(feedback::on_release(&drag));
             cx.notify();
+        }
+    }
+
+    fn sound_feedback(&self, device: Option<DeviceId>) {
+        if let (Some(device), Some(sound)) = (device, &self.feedback) {
+            self.backend.send(Command::PlayFeedback {
+                device,
+                sound: sound.to_string(),
+            });
         }
     }
 
@@ -254,6 +269,7 @@ impl Console {
                 .map(|v| Command::SetVolume(node, v.with_overall(Volume::NORM))),
             Control::Balance => self.mixer.set_balance(node, 0.0),
         });
+        self.sound_feedback(feedback::target(node, control));
         cx.notify();
     }
 
@@ -264,6 +280,7 @@ impl Console {
                 Control::Fader,
                 gesture::fader_wheel(position, notches),
             );
+            self.sound_feedback(feedback::target(node, Control::Fader));
         }
     }
 

@@ -110,6 +110,7 @@ impl Server {
                     p.latency_offset_us = offset_us;
                 }
             }),
+            Command::PlayFeedback { .. } => vec![],
         }
     }
 

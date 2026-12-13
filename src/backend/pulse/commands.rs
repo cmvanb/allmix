@@ -44,6 +44,10 @@ pub enum Request {
         offset_us: i64,
     },
     SinkFormats(u32, BTreeSet<Encoding>),
+    PlayFeedback {
+        sink: String,
+        sound: String,
+    },
 }
 
 /// `None` when the command refers to something unknown or cannot be expressed.
@@ -101,6 +105,15 @@ pub fn plan(command: Command, known: &Shared) -> Option<Request> {
         }),
         Command::SetFormats(device, formats) => (device.direction == Direction::Output)
             .then_some(Request::SinkFormats(index(device.index)?, formats)),
+        Command::PlayFeedback { device, sound } => {
+            if device.direction != Direction::Output {
+                return None;
+            }
+            Some(Request::PlayFeedback {
+                sink: valid(known.devices.get(&device)?.name.clone())?,
+                sound: valid(sound)?,
+            })
+        }
     }
 }
 
@@ -151,6 +164,7 @@ pub fn execute(request: Request, context: &mut Context, introspector: &mut Intro
                 eprintln!("allmix: cannot save sink formats: {e}");
             }
         }
+        Request::PlayFeedback { .. } => {}
     }
 }
 
@@ -319,6 +333,39 @@ mod tests {
                 offset_us: 2500,
             })
         );
+    }
+
+    #[test]
+    fn feedback_plays_on_the_sink_by_name() {
+        let command = Command::PlayFeedback {
+            device: SINK,
+            sound: "audio-volume-change".into(),
+        };
+        assert_eq!(
+            plan(command, &known().borrow()),
+            Some(Request::PlayFeedback {
+                sink: "speakers".into(),
+                sound: "audio-volume-change".into(),
+            })
+        );
+    }
+
+    #[test]
+    fn feedback_for_an_input_device_is_dropped() {
+        let known = known();
+        let source = DeviceId {
+            direction: Direction::Input,
+            index: 6,
+        };
+        let mut mic = known.borrow().devices[&SINK].clone();
+        mic.id = source;
+        mic.name = "mic".into();
+        known.borrow_mut().devices.insert(source, mic);
+        let command = Command::PlayFeedback {
+            device: source,
+            sound: "audio-volume-change".into(),
+        };
+        assert_eq!(plan(command, &known.borrow()), None);
     }
 
     #[test]
