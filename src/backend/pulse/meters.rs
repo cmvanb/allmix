@@ -24,6 +24,16 @@ struct Meter {
     stream: Rc<RefCell<Stream>>,
 }
 
+impl Drop for Meter {
+    /// libpulse disconnects only ready streams, so a stream dropped while still
+    /// connecting would call back into its freed closure.
+    fn drop(&mut self) {
+        if let Ok(mut stream) = self.stream.try_borrow_mut() {
+            stream.set_read_callback(None);
+        }
+    }
+}
+
 impl Meters {
     /// Opens meters for new nodes, closes stale ones, and reopens moved or failed ones.
     pub fn reconcile(&mut self, context: &mut Context, shared: &SharedRef) {
