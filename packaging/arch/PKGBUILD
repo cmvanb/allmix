@@ -1,7 +1,7 @@
 # Builds the committed HEAD of the checkout that contains this file.
 
 pkgname=allmix-git
-pkgver=0.1.0.r56.g89dd787
+pkgver=0.1.0.r57.g81044ba
 pkgrel=1
 pkgdesc='Volume mixer for PipeWire and PulseAudio, laid out like a digital mixing console'
 arch=('x86_64')

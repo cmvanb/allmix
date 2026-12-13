@@ -27,6 +27,19 @@ To try the interface without touching your audio, run the built-in demo:
 cargo run --release -- --demo
 ```
 
+## Install on Arch Linux
+
+`packaging/arch/PKGBUILD` builds the committed `HEAD` of this checkout as
+`allmix-git`.
+It installs the `allmix` binary and a desktop entry.
+
+```sh
+cd packaging/arch
+makepkg -si
+```
+
+To update, commit your changes and run `makepkg -si` again.
+
 ## Use it
 
 | Tab | Shows |
