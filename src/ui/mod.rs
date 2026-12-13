@@ -26,7 +26,8 @@ use std::time::{Duration, Instant};
 use crate::backend::Backend;
 use crate::config;
 use crate::domain::model::{Command, Connection, DeviceId, Event, Mixer, NodeId, StreamId};
-use crate::domain::view::{Filters, Tab};
+use crate::domain::order::Order;
+use crate::domain::view::{Filters, Section, Tab};
 use crate::domain::volume::Volume;
 
 /// Meter-only updates redraw at most this often; peaks arrive per node at ~25 Hz each.
@@ -63,6 +64,7 @@ pub struct Console {
     backend: Backend,
     tab: Tab,
     filters: Filters,
+    order: Order,
     drag: Option<Drag>,
     menu: Option<Menu>,
     _events: Task<()>,
@@ -102,6 +104,7 @@ impl Console {
             backend,
             tab: Tab::default(),
             filters: Filters::default(),
+            order: Order::default(),
             drag: None,
             menu: None,
             _events: pump,
@@ -247,6 +250,18 @@ impl Console {
             );
             self.sound_feedback(feedback::target(node, Control::Fader));
         }
+    }
+
+    /// Moves the strip keyed `dragged` to the place of `target`.
+    fn reorder(&mut self, section: Section, dragged: &str, target: &str, cx: &mut Context<Self>) {
+        let shown: Vec<&str> = self
+            .mixer
+            .strips(section, &self.filters, &self.order)
+            .into_iter()
+            .map(|s| s.key())
+            .collect();
+        self.order.move_onto(section, &shown, dragged, target);
+        cx.notify();
     }
 
     fn render_body(&self, cx: &mut Context<Self>) -> gpui::AnyElement {

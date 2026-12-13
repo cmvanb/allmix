@@ -1,6 +1,7 @@
 //! What the mixer shows, section by section, and pavucontrol's "Show:" filters.
 
 use super::model::{Device, DeviceKind, Direction, Mixer, NodeId, Stream, StreamKind};
+use super::order::Order;
 
 /// The mixer with every strip, and the sound cards' profiles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -218,10 +219,27 @@ pub enum Strip<'a> {
     Stream(&'a Stream),
 }
 
+impl<'a> Strip<'a> {
+    /// The name the order remembers the strip by.
+    pub fn key(self) -> &'a str {
+        match self {
+            Strip::Device(d) => &d.name,
+            Strip::Stream(s) => &s.app_name,
+        }
+    }
+
+    pub fn node(self) -> NodeId {
+        match self {
+            Strip::Device(d) => NodeId::Device(d.id),
+            Strip::Stream(s) => NodeId::Stream(s.id),
+        }
+    }
+}
+
 impl Mixer {
-    /// The strips a section shows.
-    pub fn strips(&self, section: Section, filters: &Filters) -> Vec<Strip<'_>> {
-        match section.content() {
+    /// The strips a section shows, in the user's order.
+    pub fn strips(&self, section: Section, filters: &Filters, order: &Order) -> Vec<Strip<'_>> {
+        let mut strips: Vec<Strip> = match section.content() {
             SectionContent::Devices(direction) => self
                 .devices_shown(direction, filters.device(direction))
                 .into_iter()
@@ -232,7 +250,9 @@ impl Mixer {
                 .into_iter()
                 .map(Strip::Stream)
                 .collect(),
-        }
+        };
+        order.arrange(section, &mut strips, |s| s.key());
+        strips
     }
 
     pub fn devices_shown(&self, direction: Direction, filter: DeviceFilter) -> Vec<&Device> {

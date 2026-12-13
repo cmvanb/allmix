@@ -1,8 +1,8 @@
 //! One channel strip: scribble strip, setup, balance, fader, readout and keys.
 
 use gpui::{
-    Anchor, AnyElement, Context, Div, Entity, Hsla, MouseButton, SharedString, div,
-    linear_color_stop, linear_gradient, prelude::*, px,
+    Anchor, AnyElement, Context, CursorStyle, Div, Entity, Hsla, MouseButton, SharedString,
+    Stateful, Window, div, linear_color_stop, linear_gradient, prelude::*, px,
 };
 
 use super::fader::{self, Fader};
@@ -28,14 +28,62 @@ fn key(node: NodeId) -> usize {
     (index as usize) << 2 | kind << 1 | direction
 }
 
-pub fn render(console: &Console, strip: Strip, cx: &mut Context<Console>) -> AnyElement {
-    match strip {
-        Strip::Device(d) => device(console, d, cx),
-        Strip::Stream(s) => stream(console, s, cx),
+/// A strip's place in its section: what its label carries when dragged, and what a drop lands on.
+#[derive(Debug, Clone)]
+struct Place {
+    section: Section,
+    key: String,
+    index: usize,
+}
+
+/// The label lifted off a strip while it is being dragged.
+#[derive(Debug, Clone)]
+struct Grip {
+    place: Place,
+    title: SharedString,
+    accent: Hsla,
+}
+
+/// What follows the pointer during a drag: a see-through copy of the label.
+struct Ghost {
+    title: SharedString,
+    accent: Hsla,
+}
+
+impl Render for Ghost {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        plate(self.accent)
+            .when_some(theme::ui_font(), |plate, family| plate.font_family(family))
+            .w(px(STRIP_W - 10.))
+            .opacity(0.7)
+            .child(title(self.title.clone()).line_clamp(2).text_ellipsis())
     }
 }
 
-fn device(console: &Console, device: &Device, cx: &mut Context<Console>) -> AnyElement {
+/// `index` is where the strip's key first shows in its section; it decides where drops land.
+pub fn render(
+    console: &Console,
+    strip: Strip,
+    index: usize,
+    cx: &mut Context<Console>,
+) -> AnyElement {
+    let place = Place {
+        section: Section::of(strip.node()),
+        key: strip.key().to_owned(),
+        index,
+    };
+    match strip {
+        Strip::Device(d) => device(console, d, place, cx),
+        Strip::Stream(s) => stream(console, s, place, cx),
+    }
+}
+
+fn device(
+    console: &Console,
+    device: &Device,
+    place: Place,
+    cx: &mut Context<Console>,
+) -> AnyElement {
     let node = NodeId::Device(device.id);
     let id = device.id;
     let port = device
@@ -48,7 +96,7 @@ fn device(console: &Console, device: &Device, cx: &mut Context<Console>) -> AnyE
         Some(p) => format!("{}\n{}", device.description, p.description),
         None => device.description.clone(),
     };
-    let accent = theme::accent(Section::of(node));
+    let accent = theme::accent(place.section);
     let backlight = if unplugged {
         theme::darken(accent, 0.45)
     } else {
@@ -81,24 +129,28 @@ fn device(console: &Console, device: &Device, cx: &mut Context<Console>) -> AnyE
         console.send(Some(crate::domain::model::Command::SetDefault(id)));
         cx.notify();
     }));
-    frame(node)
-        .child(scribble(
-            node,
-            backlight,
-            format::short_name(&device.description),
-            None,
-            full,
-        ))
+    let grip = Grip {
+        place: place.clone(),
+        title: format::short_name(&device.description).into(),
+        accent: backlight,
+    };
+    frame(node, place, accent, cx)
+        .child(scribble(node, grip, None, full))
         .child(setup)
         .child(controls(console, node, accent, device.muted, cx))
         .child(default)
         .into_any_element()
 }
 
-fn stream(console: &Console, stream: &Stream, cx: &mut Context<Console>) -> AnyElement {
+fn stream(
+    console: &Console,
+    stream: &Stream,
+    place: Place,
+    cx: &mut Context<Console>,
+) -> AnyElement {
     let node = NodeId::Stream(stream.id);
     let id = stream.id;
-    let accent = theme::accent(Section::of(node));
+    let accent = theme::accent(place.section);
     let target = stream
         .device
         .and_then(|d| console.mixer.devices.get(&d))
@@ -145,22 +197,60 @@ fn stream(console: &Console, stream: &Stream, cx: &mut Context<Console>) -> AnyE
     } else {
         format!("{}\n{}", stream.app_name, stream.title)
     };
-    frame(node)
-        .child(scribble(
-            node,
-            accent,
-            stream.app_name.clone(),
-            Some(stream.title.clone()),
-            full,
-        ))
+    let grip = Grip {
+        place: place.clone(),
+        title: stream.app_name.clone().into(),
+        accent,
+    };
+    frame(node, place, accent, cx)
+        .child(scribble(node, grip, Some(stream.title.clone()), full))
         .child(controls(console, node, accent, stream.muted, cx))
         .child(route)
         .into_any_element()
 }
 
-fn frame(node: NodeId) -> gpui::Stateful<Div> {
+/// Which side of a strip a dropped label lands on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Side {
+    Before,
+    After,
+}
+
+/// `None` when dropping `dragged` on `target` changes nothing.
+fn landing(dragged: &Place, target: &Place) -> Option<Side> {
+    if dragged.section != target.section || dragged.key == target.key {
+        return None;
+    }
+    Some(if dragged.index < target.index {
+        Side::After
+    } else {
+        Side::Before
+    })
+}
+
+/// The strip body; it takes drops of labels from its own section and marks where they land.
+fn frame(node: NodeId, target: Place, accent: Hsla, cx: &mut Context<Console>) -> Stateful<Div> {
+    let section = target.section;
+    let hovered = target.clone();
     div()
         .id(("strip", key(node)))
+        .can_drop(move |value, _, _| {
+            value
+                .downcast_ref::<Grip>()
+                .is_some_and(|grip| grip.place.section == section)
+        })
+        .drag_over::<Grip>(
+            move |style, grip, _, _| match landing(&grip.place, &hovered) {
+                Some(Side::Before) => style.border_color(accent).border_l_3(),
+                Some(Side::After) => style.border_color(accent).border_r_3(),
+                None => style,
+            },
+        )
+        .on_drop(cx.listener(move |console, grip: &Grip, _, cx| {
+            if landing(&grip.place, &target).is_some() {
+                console.reorder(section, &grip.place.key, &target.key, cx);
+            }
+        }))
         .flex()
         .flex_col()
         .flex_none()
@@ -179,15 +269,15 @@ fn frame(node: NodeId) -> gpui::Stateful<Div> {
 }
 
 /// A backlit LCD label: devices get up to two lines, streams app name over media title.
+/// It is also the grip for dragging the strip to another place in its section.
 fn scribble(
     node: NodeId,
-    accent: Hsla,
-    name: impl Into<SharedString>,
+    grip: Grip,
     subtitle: Option<String>,
     full: impl Into<SharedString>,
 ) -> impl IntoElement {
-    let ink = ink_on(accent);
-    let title = title(name.into());
+    let ink = ink_on(grip.accent);
+    let title = title(grip.title.clone());
     let body = match subtitle {
         Some(subtitle) => div().child(title.truncate()).child(
             div()
@@ -201,9 +291,20 @@ fn scribble(
         ),
         None => title.line_clamp(2).text_ellipsis(),
     };
-    plate(accent)
+    plate(grip.accent)
         .id(("scribble", key(node)))
         .tooltip(tooltip::text(full))
+        .cursor(CursorStyle::OpenHand)
+        .on_drag(grip, |grip, _, window, cx| {
+            // The drag inherits the label's open hand; it only exists once this returns.
+            window.defer(cx, |window, cx| {
+                cx.set_active_drag_cursor_style(CursorStyle::ClosedHand, window);
+            });
+            cx.new(|_| Ghost {
+                title: grip.title.clone(),
+                accent: grip.accent,
+            })
+        })
         .child(body)
 }
 

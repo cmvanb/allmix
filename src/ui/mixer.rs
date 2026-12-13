@@ -8,13 +8,18 @@ use crate::domain::view::Section;
 pub fn render(console: &Console, cx: &mut Context<Console>) -> AnyElement {
     let mut groups = Vec::new();
     for section in Section::ALL {
-        let shown = console.mixer.strips(section, &console.filters);
+        let shown = console
+            .mixer
+            .strips(section, &console.filters, &console.order);
         if shown.is_empty() {
             continue;
         }
         let strips: Vec<AnyElement> = shown
-            .into_iter()
-            .map(|s| strip::render(console, s, cx))
+            .iter()
+            .map(|&s| {
+                let first = shown.iter().position(|o| o.key() == s.key()).unwrap_or(0);
+                strip::render(console, s, first, cx)
+            })
             .collect();
         groups.push(group(section, strips));
     }
