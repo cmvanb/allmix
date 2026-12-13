@@ -1,0 +1,75 @@
+//! One connection attempt to the server, from connect to teardown.
+
+use libpulse_binding::context::subscribe::InterestMaskSet;
+use libpulse_binding::context::{Context, FlagSet, State};
+use libpulse_binding::mainloop::standard::Mainloop;
+use libpulse_binding::proplist::Proplist;
+use libpulse_binding::proplist::properties::{APPLICATION_ID, APPLICATION_NAME};
+
+use super::state::{Link, SharedRef};
+
+pub const APP_ID: &str = "allmix";
+
+pub struct Session {
+    context: Context,
+    started: bool,
+}
+
+impl Session {
+    pub fn open(mainloop: &Mainloop) -> Option<Session> {
+        let props = app_proplist()?;
+        let mut context = Context::new_with_proplist(mainloop, APP_ID, &props)?;
+        // Autospawn could start a PulseAudio daemon beside a stopped pipewire-pulse.
+        context.connect(None, FlagSet::NOAUTOSPAWN, None).ok()?;
+        Some(Session {
+            context,
+            started: false,
+        })
+    }
+
+    pub fn is_dead(&self) -> bool {
+        matches!(self.context.get_state(), State::Failed | State::Terminated)
+    }
+
+    /// Mirrors the server once the context is ready; returns whether it did.
+    pub fn start_if_ready(&mut self, shared: &SharedRef) -> bool {
+        if self.started || self.context.get_state() != State::Ready {
+            return false;
+        }
+        self.started = true;
+        let this = shared.borrow().weak();
+        self.context
+            .set_subscribe_callback(Some(Box::new(move |facility, op, index| {
+                if let Some(shared) = this.upgrade() {
+                    shared.borrow_mut().on_subscription(facility, op, index);
+                }
+            })));
+        self.context.subscribe(
+            InterestMaskSet::SINK
+                | InterestMaskSet::SOURCE
+                | InterestMaskSet::SINK_INPUT
+                | InterestMaskSet::SOURCE_OUTPUT
+                | InterestMaskSet::CARD
+                | InterestMaskSet::SERVER,
+            |_| {},
+        );
+        shared.borrow_mut().connected(Link {
+            introspector: self.context.introspect(),
+        });
+        true
+    }
+
+    pub fn close(mut self, shared: &SharedRef) {
+        // Disconnect first so no callback can reach closures freed below.
+        self.context.set_subscribe_callback(None);
+        self.context.disconnect();
+        shared.borrow_mut().disconnected();
+    }
+}
+
+pub fn app_proplist() -> Option<Proplist> {
+    let mut props = Proplist::new()?;
+    props.set_str(APPLICATION_ID, APP_ID).ok()?;
+    props.set_str(APPLICATION_NAME, APP_ID).ok()?;
+    Some(props)
+}
