@@ -1,16 +1,16 @@
 # Builds the committed HEAD of the checkout that contains this file.
 
 pkgname=allmix-git
-pkgver=0.1.0
+pkgver=0.1.0.r56.g89dd787
 pkgrel=1
 pkgdesc='Volume mixer for PipeWire and PulseAudio, laid out like a digital mixing console'
 arch=('x86_64')
 license=('GPL-3.0-or-later')
-depends=('fontconfig' 'gcc-libs' 'glibc' 'libpulse' 'libxkbcommon' 'vulkan-icd-loader' 'wayland')
+depends=('fontconfig' 'glibc' 'libgcc' 'libpulse' 'libxkbcommon' 'vulkan-icd-loader' 'wayland')
 makedepends=('cargo' 'git')
 provides=('allmix')
 conflicts=('allmix')
-options=('!lto')
+options=('!lto' '!debug')
 source=("allmix::git+file://$(realpath "$startdir/../..")")
 sha256sums=('SKIP')
 
