@@ -11,7 +11,9 @@ use libpulse_binding::context::introspect::{
 use libpulse_binding::context::subscribe::{Facility, Operation};
 
 use super::convert;
-use crate::domain::model::{Card, CardId, Device, DeviceId, Direction, Event, Stream, StreamId};
+use crate::domain::model::{
+    Card, CardId, Device, DeviceId, Direction, Event, NodeId, Stream, StreamId,
+};
 
 pub type SharedRef = Rc<RefCell<Shared>>;
 
@@ -71,6 +73,25 @@ impl Shared {
 
     pub fn emit(&self, event: Event) {
         let _ = self.events.try_send(event);
+    }
+
+    /// Recording streams have no meter of their own and show their source's level.
+    pub fn peak(&self, node: NodeId, level: f32) {
+        self.emit(Event::Peak(node, level));
+        let NodeId::Device(
+            source @ DeviceId {
+                direction: Direction::Input,
+                ..
+            },
+        ) = node
+        else {
+            return;
+        };
+        for stream in self.streams.values() {
+            if stream.device == Some(source) {
+                self.emit(Event::Peak(NodeId::Stream(stream.id), level));
+            }
+        }
     }
 
     pub fn connected(&mut self, link: Link) {
@@ -219,5 +240,47 @@ fn server_callback(this: &Weak<RefCell<Shared>>) -> impl FnMut(&ServerInfo) + 's
         if let Some(shared) = this.upgrade() {
             shared.borrow_mut().server(info);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::model::StreamKind;
+
+    #[test]
+    fn source_peak_also_drives_streams_recording_from_it() {
+        let (events, received) = async_channel::unbounded();
+        let shared = Shared::new_ref(events);
+        let source = DeviceId {
+            direction: Direction::Input,
+            index: 3,
+        };
+        let recording = StreamId {
+            direction: Direction::Input,
+            index: 9,
+        };
+        shared.borrow_mut().streams.insert(
+            recording,
+            Stream {
+                id: recording,
+                app_name: String::new(),
+                title: String::new(),
+                icon_name: None,
+                kind: StreamKind::Application,
+                volume: None,
+                muted: false,
+                device: Some(source),
+            },
+        );
+        shared.borrow().peak(NodeId::Device(source), 0.5);
+        let peaks: Vec<Event> = std::iter::from_fn(|| received.try_recv().ok()).collect();
+        assert_eq!(
+            peaks,
+            vec![
+                Event::Peak(NodeId::Device(source), 0.5),
+                Event::Peak(NodeId::Stream(recording), 0.5),
+            ]
+        );
     }
 }

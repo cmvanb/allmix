@@ -7,6 +7,7 @@
 mod classify;
 mod commands;
 mod convert;
+mod meters;
 mod session;
 mod state;
 mod volume;
