@@ -5,6 +5,7 @@
 //! pipe has work, so an idle mixer costs no CPU.
 
 mod classify;
+mod commands;
 mod convert;
 mod session;
 mod state;
@@ -98,7 +99,11 @@ fn run(commands: async_channel::Receiver<Command>, events: async_channel::Sender
                 retry_timer = schedule_retry(&mut mainloop, &retry_due);
             }
         }
-        while let Some(_command) = queue.borrow().try_next() {}
+        while let Some(command) = queue.borrow().try_next() {
+            if let Some(live) = session.as_mut() {
+                live.execute(command, &shared);
+            }
+        }
     }
     if let Some(live) = session.take() {
         live.close(&shared);

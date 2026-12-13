@@ -6,7 +6,9 @@ use libpulse_binding::mainloop::standard::Mainloop;
 use libpulse_binding::proplist::Proplist;
 use libpulse_binding::proplist::properties::{APPLICATION_ID, APPLICATION_NAME};
 
+use super::commands;
 use super::state::{Link, SharedRef};
+use crate::domain::model::Command;
 
 pub const APP_ID: &str = "allmix";
 
@@ -25,6 +27,23 @@ impl Session {
             context,
             started: false,
         })
+    }
+
+    pub fn is_ready(&self) -> bool {
+        self.started && self.context.get_state() == State::Ready
+    }
+
+    pub fn execute(&mut self, command: Command, shared: &SharedRef) {
+        if !self.is_ready() {
+            return;
+        }
+        let mut known = shared.borrow_mut();
+        let Some(request) = commands::plan(command, &known) else {
+            return;
+        };
+        if let Some(link) = known.link.as_mut() {
+            commands::execute(request, &mut self.context, &mut link.introspector);
+        }
     }
 
     pub fn is_dead(&self) -> bool {
