@@ -259,7 +259,9 @@ fn controls(
             .justify_center()
             .text_size(px(8.5))
             .text_color(theme::text_faint())
-            .child("MONO")
+            .child(format::channel_layout(
+                volume.map_or(1, |v| v.channels().len()),
+            ))
             .into_any_element(),
     };
     let mute = theme::backlit_button(("mute", key(node)), "MUTE", theme::mute_red(), muted)

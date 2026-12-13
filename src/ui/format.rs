@@ -65,9 +65,27 @@ pub fn latency_ms(offset_us: i64) -> String {
     }
 }
 
+/// Shown in place of the balance knob when channels have no left/right pair.
+pub fn channel_layout(channels: usize) -> String {
+    match channels {
+        1 => "MONO".into(),
+        n => format!("{n} CH"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn single_channel_reads_mono() {
+        assert_eq!(channel_layout(1), "MONO");
+    }
+
+    #[test]
+    fn unpositioned_channels_read_their_count() {
+        assert_eq!(channel_layout(2), "2 CH");
+    }
 
     #[test]
     fn unity_reads_zero() {
