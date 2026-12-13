@@ -7,6 +7,7 @@ mod format;
 mod gesture;
 mod knob;
 mod menu;
+mod mixer;
 mod route;
 mod scale;
 mod setup;
@@ -25,7 +26,7 @@ use std::time::{Duration, Instant};
 use crate::backend::Backend;
 use crate::config;
 use crate::domain::model::{Command, Connection, DeviceId, Event, Mixer, NodeId, StreamId};
-use crate::domain::view::{Filters, Tab, TabContent};
+use crate::domain::view::{Filters, Tab};
 use crate::domain::volume::Volume;
 
 /// Meter-only updates redraw at most this often; peaks arrive per node at ~25 Hz each.
@@ -248,37 +249,14 @@ impl Console {
         }
     }
 
-    fn render_body(&mut self, cx: &mut Context<Self>) -> gpui::AnyElement {
+    fn render_body(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
         if self.mixer.connection == Connection::Connecting {
             return centered_note("Connecting to sound server…").into_any_element();
         }
-        let strips: Vec<gpui::AnyElement> = match self.tab.content() {
-            TabContent::Devices(direction) => self
-                .mixer
-                .devices_shown(direction, self.filters.device(direction))
-                .into_iter()
-                .map(|d| strip::device(self, d, cx))
-                .collect(),
-            TabContent::Streams(direction) => self
-                .mixer
-                .streams_shown(direction, self.filters.stream(direction))
-                .into_iter()
-                .map(|s| strip::stream(self, s, cx))
-                .collect(),
-            TabContent::Cards => return cards::render(self, cx),
-        };
-        if strips.is_empty() {
-            return centered_note("Nothing to show with this filter").into_any_element();
+        match self.tab {
+            Tab::Mixer => mixer::render(self, cx),
+            Tab::Configuration => cards::render(self, cx),
         }
-        div()
-            .id("strips")
-            .size_full()
-            .overflow_x_scroll()
-            .flex()
-            .gap(px(4.))
-            .p(px(6.))
-            .children(strips)
-            .into_any_element()
     }
 
     /// A held control follows the pointer anywhere in the window until release. Registered

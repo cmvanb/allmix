@@ -6,7 +6,7 @@ use gpui::{
 };
 
 use crate::config::{self, Colors};
-use crate::domain::view::Tab;
+use crate::domain::view::{Section, Tab};
 
 fn colors() -> Colors {
     config::active().colors
@@ -108,15 +108,21 @@ pub fn knob() -> Hsla {
     colors().knob
 }
 
-/// Scribble-strip backlight per tab, so the layer is recognizable at a glance.
-pub fn accent(tab: Tab) -> Hsla {
+/// Scribble-strip backlight per section, so a strip's kind is recognizable at a glance.
+pub fn accent(section: Section) -> Hsla {
     let colors = colors();
+    match section {
+        Section::Outputs => colors.outputs,
+        Section::Playback => colors.playback,
+        Section::Inputs => colors.inputs,
+        Section::Recording => colors.recording,
+    }
+}
+
+pub fn tab_accent(tab: Tab) -> Hsla {
     match tab {
-        Tab::Outputs => colors.outputs,
-        Tab::Playback => colors.playback,
-        Tab::Inputs => colors.inputs,
-        Tab::Recording => colors.recording,
-        Tab::Configuration => colors.configuration,
+        Tab::Mixer => colors().outputs,
+        Tab::Configuration => colors().configuration,
     }
 }
 

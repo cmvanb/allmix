@@ -3,10 +3,11 @@
 use gpui::{AnyElement, Context, prelude::*, px};
 
 use super::{Console, format, menu, theme};
-use crate::domain::model::{Command, Direction, Stream};
+use crate::domain::model::{Command, Direction, NodeId, Stream};
+use crate::domain::view::Section;
 
 pub fn render(console: &Console, stream: &Stream, cx: &mut Context<Console>) -> AnyElement {
-    let lit = theme::accent(console.tab);
+    let lit = theme::accent(Section::of(NodeId::Stream(stream.id)));
     let id = stream.id;
     let heading = match id.direction {
         Direction::Output => "PLAY ON",

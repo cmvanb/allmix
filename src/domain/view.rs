@@ -1,53 +1,80 @@
-//! What each tab shows, and pavucontrol's "Show:" filters.
+//! What the mixer shows, section by section, and pavucontrol's "Show:" filters.
 
-use super::model::{Device, DeviceKind, Direction, Mixer, Stream, StreamKind};
+use super::model::{Device, DeviceKind, Direction, Mixer, NodeId, Stream, StreamKind};
 
-/// Ordered by how often they are used.
+/// The mixer with every strip, and the sound cards' profiles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Tab {
     #[default]
+    Mixer,
+    Configuration,
+}
+
+impl Tab {
+    pub const ALL: [Tab; 2] = [Tab::Mixer, Tab::Configuration];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Tab::Mixer => "Mixer",
+            Tab::Configuration => "Configuration",
+        }
+    }
+}
+
+/// A group of strips in the mixer, ordered by how often they are used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Section {
     Outputs,
     Playback,
     Inputs,
     Recording,
-    Configuration,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TabContent {
-    Devices(Direction),
-    Streams(Direction),
-    Cards,
-}
-
-impl Tab {
-    pub const ALL: [Tab; 5] = [
-        Tab::Outputs,
-        Tab::Playback,
-        Tab::Inputs,
-        Tab::Recording,
-        Tab::Configuration,
+impl Section {
+    pub const ALL: [Section; 4] = [
+        Section::Outputs,
+        Section::Playback,
+        Section::Inputs,
+        Section::Recording,
     ];
 
     pub fn label(self) -> &'static str {
         match self {
-            Tab::Outputs => "Outputs",
-            Tab::Playback => "Playback",
-            Tab::Inputs => "Inputs",
-            Tab::Recording => "Recording",
-            Tab::Configuration => "Configuration",
+            Section::Outputs => "Outputs",
+            Section::Playback => "Playback",
+            Section::Inputs => "Inputs",
+            Section::Recording => "Recording",
         }
     }
 
-    pub fn content(self) -> TabContent {
-        match self {
-            Tab::Outputs => TabContent::Devices(Direction::Output),
-            Tab::Playback => TabContent::Streams(Direction::Output),
-            Tab::Inputs => TabContent::Devices(Direction::Input),
-            Tab::Recording => TabContent::Streams(Direction::Input),
-            Tab::Configuration => TabContent::Cards,
+    /// The section a strip belongs to.
+    pub fn of(node: NodeId) -> Section {
+        match node {
+            NodeId::Device(id) => match id.direction {
+                Direction::Output => Section::Outputs,
+                Direction::Input => Section::Inputs,
+            },
+            NodeId::Stream(id) => match id.direction {
+                Direction::Output => Section::Playback,
+                Direction::Input => Section::Recording,
+            },
         }
     }
+
+    pub fn content(self) -> SectionContent {
+        match self {
+            Section::Outputs => SectionContent::Devices(Direction::Output),
+            Section::Playback => SectionContent::Streams(Direction::Output),
+            Section::Inputs => SectionContent::Devices(Direction::Input),
+            Section::Recording => SectionContent::Streams(Direction::Input),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SectionContent {
+    Devices(Direction),
+    Streams(Direction),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -134,7 +161,7 @@ impl StreamFilter {
     }
 }
 
-/// The per-tab "Show:" choices, kept while switching tabs.
+/// The per-section "Show:" choices.
 #[derive(Debug, Clone, Copy)]
 pub struct Filters {
     outputs: DeviceFilter,
@@ -184,7 +211,30 @@ impl Filters {
     }
 }
 
+/// One channel strip in the mixer.
+#[derive(Debug, Clone, Copy)]
+pub enum Strip<'a> {
+    Device(&'a Device),
+    Stream(&'a Stream),
+}
+
 impl Mixer {
+    /// The strips a section shows.
+    pub fn strips(&self, section: Section, filters: &Filters) -> Vec<Strip<'_>> {
+        match section.content() {
+            SectionContent::Devices(direction) => self
+                .devices_shown(direction, filters.device(direction))
+                .into_iter()
+                .map(Strip::Device)
+                .collect(),
+            SectionContent::Streams(direction) => self
+                .streams_shown(direction, filters.stream(direction))
+                .into_iter()
+                .map(Strip::Stream)
+                .collect(),
+        }
+    }
+
     pub fn devices_shown(&self, direction: Direction, filter: DeviceFilter) -> Vec<&Device> {
         self.devices
             .values()
@@ -245,21 +295,20 @@ mod tests {
     }
 
     #[test]
-    fn app_opens_on_outputs_tab() {
-        assert_eq!(Tab::default(), Tab::Outputs);
+    fn app_opens_on_mixer_tab() {
+        assert_eq!(Tab::default().label(), "Mixer");
     }
 
     #[test]
-    fn tabs_ordered_by_usage() {
+    fn tab_bar_offers_mixer_and_configuration() {
+        assert_eq!(Tab::ALL.map(Tab::label), ["Mixer", "Configuration"]);
+    }
+
+    #[test]
+    fn mixer_lists_sections_in_usage_order() {
         assert_eq!(
-            Tab::ALL.map(Tab::label),
-            [
-                "Outputs",
-                "Playback",
-                "Inputs",
-                "Recording",
-                "Configuration"
-            ]
+            Section::ALL.map(Section::label),
+            ["Outputs", "Playback", "Inputs", "Recording"]
         );
     }
 

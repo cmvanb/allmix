@@ -5,12 +5,13 @@ use std::collections::BTreeSet;
 use gpui::{AnyElement, Context, Div, ScrollDelta, ScrollEvent, div, prelude::*, px};
 
 use super::{Console, format, menu, theme};
-use crate::domain::model::{Availability, Command, Device, Encoding};
+use crate::domain::model::{Availability, Command, Device, Encoding, NodeId};
+use crate::domain::view::Section;
 
 const LATENCY_STEP_US: i64 = 1_000;
 
 pub fn render(console: &Console, device: &Device, cx: &mut Context<Console>) -> AnyElement {
-    let lit = theme::accent(console.tab);
+    let lit = theme::accent(Section::of(NodeId::Device(device.id)));
     let id = device.id;
     let ports = device.ports.iter().enumerate().map(|(i, port)| {
         let selected = device.active_port.as_deref() == Some(port.name.as_str());

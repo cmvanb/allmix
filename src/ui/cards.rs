@@ -35,7 +35,7 @@ pub fn render(console: &Console, cx: &mut Context<Console>) -> AnyElement {
 }
 
 fn render_card(card: &Card, cx: &mut Context<Console>) -> AnyElement {
-    let lit = theme::accent(Tab::Configuration);
+    let lit = theme::tab_accent(Tab::Configuration);
     let id = card.id;
     let rows = profiles_by_priority(card)
         .into_iter()

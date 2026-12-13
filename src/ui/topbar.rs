@@ -1,12 +1,12 @@
-//! Layer buttons for the tabs and the "Show:" filter for the current tab.
+//! Layer buttons for the tabs and the "Show:" filters for the mixer's sections.
 
 use gpui::{Anchor, AnyElement, Context, MouseButton, div, prelude::*, px};
 
 use super::{Console, Menu, menu, theme};
 use crate::domain::model::Direction;
-use crate::domain::view::{DeviceFilter, StreamFilter, Tab, TabContent};
+use crate::domain::view::{DeviceFilter, Filters, Section, SectionContent, StreamFilter, Tab};
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Choice {
     Device(Direction, DeviceFilter),
     Stream(Direction, StreamFilter),
@@ -19,19 +19,51 @@ impl Choice {
             Choice::Stream(_, f) => f.label(),
         }
     }
+
+    /// The section's current choice and every option it offers.
+    fn of(section: Section, filters: &Filters) -> (Choice, Vec<Choice>) {
+        match section.content() {
+            SectionContent::Devices(direction) => (
+                Choice::Device(direction, filters.device(direction)),
+                DeviceFilter::options(direction)
+                    .iter()
+                    .map(|&f| Choice::Device(direction, f))
+                    .collect(),
+            ),
+            SectionContent::Streams(direction) => (
+                Choice::Stream(direction, filters.stream(direction)),
+                StreamFilter::ALL
+                    .iter()
+                    .map(|&f| Choice::Stream(direction, f))
+                    .collect(),
+            ),
+        }
+    }
+
+    fn apply(self, filters: &mut Filters) {
+        match self {
+            Choice::Device(d, f) => filters.set_device(d, f),
+            Choice::Stream(d, f) => filters.set_stream(d, f),
+        }
+    }
 }
 
 /// `compact` tightens the layer buttons so they fit narrow windows before ellipsizing.
 pub fn render(console: &Console, compact: bool, cx: &mut Context<Console>) -> impl IntoElement {
     let tabs = Tab::ALL.map(|tab| {
         let on = console.tab == tab;
-        theme::backlit_button(("tab", tab as usize), tab.label(), theme::accent(tab), on)
-            .h(px(24.))
-            .min_w(px(36.))
-            .flex_shrink(1.)
-            .px(px(if compact { 5. } else { 12. }))
-            .text_size(px(if compact { 10. } else { 11. }))
-            .on_click(cx.listener(move |console, _, _, cx| console.select_tab(tab, cx)))
+        theme::backlit_button(
+            ("tab", tab as usize),
+            tab.label(),
+            theme::tab_accent(tab),
+            on,
+        )
+        .h(px(24.))
+        .min_w(px(36.))
+        .flex_shrink(1.)
+        .px(px(if compact { 5. } else { 12. }))
+        .text_size(px(if compact { 10. } else { 11. }))
+        .on_click(cx.listener(move |console, _, _, cx| console.select_tab(tab, cx)))
     });
     div()
         .flex()
@@ -56,25 +88,10 @@ pub fn render(console: &Console, compact: bool, cx: &mut Context<Console>) -> im
 }
 
 fn filter(console: &Console, cx: &mut Context<Console>) -> Option<AnyElement> {
-    let (current, options): (Choice, Vec<Choice>) = match console.tab.content() {
-        TabContent::Devices(direction) => (
-            Choice::Device(direction, console.filters.device(direction)),
-            DeviceFilter::options(direction)
-                .iter()
-                .map(|&f| Choice::Device(direction, f))
-                .collect(),
-        ),
-        TabContent::Streams(direction) => (
-            Choice::Stream(direction, console.filters.stream(direction)),
-            StreamFilter::ALL
-                .iter()
-                .map(|&f| Choice::Stream(direction, f))
-                .collect(),
-        ),
-        TabContent::Cards => return None,
-    };
+    if console.tab != Tab::Mixer {
+        return None;
+    }
     let open = console.menu == Some(Menu::Filter);
-    let lit = theme::accent(console.tab);
     let button = div()
         .id("filter")
         .flex()
@@ -90,31 +107,35 @@ fn filter(console: &Console, cx: &mut Context<Console>) -> Option<AnyElement> {
         .cursor_pointer()
         .text_size(px(11.))
         .child(div().text_color(theme::text_faint()).child("SHOW"))
-        .child(div().text_color(theme::text()).child(current.label()))
         .child(div().text_color(theme::text_dim()).child("▾"))
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(move |console, _, _, cx| console.toggle_menu(Menu::Filter, open, cx)),
         );
     let list = open.then(|| {
-        let rows = options.into_iter().enumerate().map(|(i, choice)| {
-            let selected = choice.label() == current.label();
-            menu::choice(("filter-option", i), choice.label(), selected, true, lit).on_click(
-                cx.listener(move |console, _, _, cx| {
-                    match choice {
-                        Choice::Device(d, f) => console.filters.set_device(d, f),
-                        Choice::Stream(d, f) => console.filters.set_stream(d, f),
-                    }
-                    console.close_menu(cx);
-                }),
-            )
-        });
-        menu::popover(
-            menu::panel()
-                .children(rows)
-                .on_mouse_down_out(cx.listener(|console, _, _, cx| console.close_menu(cx))),
-            Anchor::TopRight,
-        )
+        let mut panel = menu::panel()
+            .on_mouse_down_out(cx.listener(|console, _, _, cx| console.close_menu(cx)));
+        for (s, section) in Section::ALL.into_iter().enumerate() {
+            let (current, options) = Choice::of(section, &console.filters);
+            let lit = theme::accent(section);
+            let rows = options.into_iter().enumerate().map(|(i, choice)| {
+                menu::choice(
+                    ("filter-option", s * 8 + i),
+                    choice.label(),
+                    choice == current,
+                    true,
+                    lit,
+                )
+                .on_click(cx.listener(move |console, _, _, cx| {
+                    choice.apply(&mut console.filters);
+                    cx.notify();
+                }))
+            });
+            panel = panel
+                .child(menu::heading(section.label().to_uppercase()))
+                .children(rows);
+        }
+        menu::popover(panel, Anchor::TopRight)
     });
     let list = list.map(|list| div().absolute().right_0().top(px(24.)).child(list));
     Some(

@@ -8,6 +8,7 @@ use gpui::{
 use super::fader::{self, Fader};
 use super::{Console, Control, Menu, format, knob, menu, route, setup, theme, tooltip};
 use crate::domain::model::{Availability, Device, DeviceId, Direction, NodeId, Stream, StreamId};
+use crate::domain::view::{Section, Strip};
 use crate::domain::volume::Volume;
 
 pub const STRIP_W: f32 = 88.;
@@ -27,7 +28,14 @@ fn key(node: NodeId) -> usize {
     (index as usize) << 2 | kind << 1 | direction
 }
 
-pub fn device(console: &Console, device: &Device, cx: &mut Context<Console>) -> AnyElement {
+pub fn render(console: &Console, strip: Strip, cx: &mut Context<Console>) -> AnyElement {
+    match strip {
+        Strip::Device(d) => device(console, d, cx),
+        Strip::Stream(s) => stream(console, s, cx),
+    }
+}
+
+fn device(console: &Console, device: &Device, cx: &mut Context<Console>) -> AnyElement {
     let node = NodeId::Device(device.id);
     let id = device.id;
     let port = device
@@ -40,7 +48,7 @@ pub fn device(console: &Console, device: &Device, cx: &mut Context<Console>) -> 
         Some(p) => format!("{}\n{}", device.description, p.description),
         None => device.description.clone(),
     };
-    let accent = theme::accent(console.tab);
+    let accent = theme::accent(Section::of(node));
     let backlight = if unplugged {
         theme::darken(accent, 0.45)
     } else {
@@ -87,10 +95,10 @@ pub fn device(console: &Console, device: &Device, cx: &mut Context<Console>) -> 
         .into_any_element()
 }
 
-pub fn stream(console: &Console, stream: &Stream, cx: &mut Context<Console>) -> AnyElement {
+fn stream(console: &Console, stream: &Stream, cx: &mut Context<Console>) -> AnyElement {
     let node = NodeId::Stream(stream.id);
     let id = stream.id;
-    let accent = theme::accent(console.tab);
+    let accent = theme::accent(Section::of(node));
     let target = stream
         .device
         .and_then(|d| console.mixer.devices.get(&d))
