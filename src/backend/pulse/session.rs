@@ -59,10 +59,10 @@ impl Session {
         matches!(self.context.get_state(), State::Failed | State::Terminated)
     }
 
-    /// Mirrors the server once the context is ready; returns whether it did.
-    pub fn start_if_ready(&mut self, shared: &SharedRef) -> bool {
+    /// Starts mirroring the server once the context is ready.
+    pub fn start_if_ready(&mut self, shared: &SharedRef) {
         if self.started || self.context.get_state() != State::Ready {
-            return false;
+            return;
         }
         self.started = true;
         let this = shared.borrow().weak();
@@ -93,7 +93,6 @@ impl Session {
             introspector: self.context.introspect(),
             restore,
         });
-        true
     }
 
     pub fn close(mut self, shared: &SharedRef) {
