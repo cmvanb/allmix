@@ -7,7 +7,7 @@ use gpui::{
 
 use super::fader::{self, Fader};
 use super::{Console, Control, Menu, format, knob, menu, route, setup, theme, tooltip};
-use crate::domain::model::{Device, DeviceId, Direction, NodeId, Stream, StreamId};
+use crate::domain::model::{Availability, Device, DeviceId, Direction, NodeId, Stream, StreamId};
 use crate::domain::volume::Volume;
 
 pub const STRIP_W: f32 = 88.;
@@ -30,7 +30,22 @@ fn key(node: NodeId) -> usize {
 pub fn device(console: &Console, device: &Device, cx: &mut Context<Console>) -> AnyElement {
     let node = NodeId::Device(device.id);
     let id = device.id;
+    let port = device
+        .active_port
+        .as_deref()
+        .and_then(|active| device.ports.iter().find(|p| p.name == active));
+    let unplugged = port.is_some_and(|p| p.availability == Availability::Unplugged);
+    let full = match port {
+        Some(p) if unplugged => format!("{}\n{} (unplugged)", device.description, p.description),
+        Some(p) => format!("{}\n{}", device.description, p.description),
+        None => device.description.clone(),
+    };
     let accent = theme::accent(console.tab);
+    let backlight = if unplugged {
+        theme::darken(accent, 0.45)
+    } else {
+        accent
+    };
     let is_default = console.mixer.is_default(id);
     let setup_open = console.menu == Some(Menu::Settings(id));
     let setup = theme::backlit_button(("setup", key(node)), "SETUP", theme::text_dim(), setup_open)
@@ -61,10 +76,10 @@ pub fn device(console: &Console, device: &Device, cx: &mut Context<Console>) -> 
     frame(node)
         .child(scribble(
             node,
-            accent,
+            backlight,
             format::short_name(&device.description),
             None,
-            device.description.clone(),
+            full,
         ))
         .child(setup)
         .child(controls(console, node, accent, device.muted, cx))
@@ -163,7 +178,11 @@ fn scribble(
     subtitle: Option<String>,
     full: impl Into<SharedString>,
 ) -> impl IntoElement {
-    let ink = theme::color(0x0b0c0e);
+    let ink = if accent.l < 0.4 {
+        theme::text()
+    } else {
+        theme::color(0x0b0c0e)
+    };
     let title = div()
         .w(px(SCRIBBLE_TEXT_W))
         .text_size(px(10.))
