@@ -182,19 +182,12 @@ fn frame(node: NodeId) -> gpui::Stateful<Div> {
 fn scribble(
     node: NodeId,
     accent: Hsla,
-    title: impl Into<SharedString>,
+    name: impl Into<SharedString>,
     subtitle: Option<String>,
     full: impl Into<SharedString>,
 ) -> impl IntoElement {
-    let ink = theme::legible_on(accent, theme::text(), theme::ink());
-    let title = div()
-        .w(px(SCRIBBLE_TEXT_W))
-        .text_size(px(10.))
-        .line_height(px(12.))
-        .font_weight(gpui::FontWeight::BOLD)
-        .text_center()
-        .overflow_hidden()
-        .child(title.into());
+    let ink = ink_on(accent);
+    let title = title(name.into());
     let body = match subtitle {
         Some(subtitle) => div().child(title.truncate()).child(
             div()
@@ -208,9 +201,15 @@ fn scribble(
         ),
         None => title.line_clamp(2).text_ellipsis(),
     };
-    div()
+    plate(accent)
         .id(("scribble", key(node)))
         .tooltip(tooltip::text(full))
+        .child(body)
+}
+
+/// The lit face of a scribble strip.
+fn plate(accent: Hsla) -> Div {
+    div()
         .flex()
         .flex_col()
         .justify_center()
@@ -224,8 +223,22 @@ fn scribble(
             linear_color_stop(accent, 0.),
             linear_color_stop(theme::darken(accent, 0.18), 1.),
         ))
-        .text_color(ink)
-        .child(body)
+        .text_color(ink_on(accent))
+}
+
+fn ink_on(accent: Hsla) -> Hsla {
+    theme::legible_on(accent, theme::text(), theme::ink())
+}
+
+fn title(text: SharedString) -> Div {
+    div()
+        .w(px(SCRIBBLE_TEXT_W))
+        .text_size(px(10.))
+        .line_height(px(12.))
+        .font_weight(gpui::FontWeight::BOLD)
+        .text_center()
+        .overflow_hidden()
+        .child(text)
 }
 
 fn controls(
