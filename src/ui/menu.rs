@@ -13,7 +13,7 @@ pub fn popover(content: impl IntoElement, anchor: Anchor) -> AnyElement {
         anchored()
             .anchor(anchor)
             .snap_to_window_with_margin(px(6.))
-            .child(div().mt(px(4.)).child(content)),
+            .child(div().my(px(4.)).child(content)),
     )
     .with_priority(1)
     .into_any_element()
@@ -88,5 +88,5 @@ pub fn choice(
             theme::text_faint()
         })
         .child(dot)
-        .child(div().flex_1().child(label.into()))
+        .child(div().flex_1().min_w_0().truncate().child(label.into()))
 }

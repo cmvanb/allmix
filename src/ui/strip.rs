@@ -82,24 +82,41 @@ pub fn stream(console: &Console, stream: &Stream, cx: &mut Context<Console>) -> 
         .map(|d| format::short_name(&d.description))
         .unwrap_or_else(|| "—".into());
     let route_open = console.menu == Some(Menu::Route(id));
-    let route = theme::backlit_button(("route", key(node)), "", accent, route_open)
-        .justify_start()
-        .gap(px(3.))
-        .child(div().flex_none().child("→"))
-        .child(div().flex_1().min_w_0().truncate().child(target.clone()))
-        .tooltip(tooltip::text(format!("Plays on {target}")))
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(move |console, _, _, cx| {
-                console.toggle_menu(Menu::Route(id), route_open, cx)
-            }),
-        );
-    let route = div().child(route).when(route_open, |d| {
-        d.child(menu::popover(
+    let (verb, hint) = match id.direction {
+        Direction::Output => ("PLAYS ON", "Plays on"),
+        Direction::Input => ("RECORDS FROM", "Records from"),
+    };
+    let name = div()
+        .w(px(STRIP_W - 10. - 14.))
+        .truncate()
+        .text_size(px(9.5))
+        .font_weight(gpui::FontWeight::NORMAL)
+        .child(target.clone());
+    let route = theme::backlit_button(
+        ("route", key(node)),
+        format!("{verb} ▾"),
+        accent,
+        route_open,
+    )
+    .h(px(30.))
+    .flex_col()
+    .items_start()
+    .text_size(px(7.5))
+    .child(name)
+    .when(!route_open, |b| {
+        b.tooltip(tooltip::text(format!("{hint} {target}")))
+    })
+    .on_mouse_down(
+        MouseButton::Left,
+        cx.listener(move |console, _, _, cx| console.toggle_menu(Menu::Route(id), route_open, cx)),
+    );
+    let menu = route_open.then(|| {
+        div().absolute().left_0().top_0().child(menu::popover(
             route::render(console, stream, cx),
             Anchor::BottomLeft,
         ))
     });
+    let route = div().relative().child(route).children(menu);
     let full = if stream.title.is_empty() {
         stream.app_name.clone()
     } else {
