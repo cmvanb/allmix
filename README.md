@@ -1,0 +1,79 @@
+# allmix
+
+A volume mixer for PipeWire and PulseAudio, laid out like a digital mixing
+console.
+It covers what pavucontrol does, with vertical faders in narrow channel
+strips instead of full-width sliders.
+
+![allmix Outputs tab](docs/outputs.png)
+
+## Requirements
+
+- A Wayland compositor.
+- PulseAudio, or PipeWire with `pipewire-pulse`.
+- `libpulse` and the Vulkan loader.
+- `rustup`.
+  The pinned toolchain in `rust-toolchain.toml` installs on the first build.
+
+## Build and run
+
+```sh
+cargo run --release
+```
+
+To try the interface without touching your audio, run the built-in demo:
+
+```sh
+cargo run --release -- --demo
+```
+
+## Use it
+
+| Tab | Shows |
+|---|---|
+| Outputs | Sinks: speakers, headphones, HDMI |
+| Playback | Applications that play sound |
+| Inputs | Sources: microphones, line inputs |
+| Recording | Applications that record sound |
+| Configuration | Card profiles |
+
+Each strip has a fader, a balance knob, a level meter, and a **MUTE** key.
+Device strips have a **DEFAULT** key and a **SETUP** popover with the port,
+latency offset, and passthrough formats.
+Application strips have a **PLAYS ON** or **RECORDS FROM** key that moves
+the stream to another device.
+**SHOW** in the top bar filters devices and streams, as in pavucontrol.
+
+| Gesture | Effect |
+|---|---|
+| Drag a fader or knob | Set volume or balance |
+| Mouse wheel on a fader | Change volume by 2% per notch |
+| Double-click a fader | Return to 0 dB |
+| Double-click a knob | Center the balance |
+
+When you change an output device's volume, allmix plays a short sound on
+that device at its new volume.
+The sound plays when you release a fader, on each wheel notch, and on
+double-click.
+Set `enabled = false` under `[feedback]` to turn it off.
+
+## Configure it
+
+allmix reads `$XDG_CONFIG_HOME/allmix/config.toml`, which defaults to
+`~/.config/allmix/config.toml`.
+Every key is optional, and allmix reloads the file when it changes.
+[`config.example.toml`](config.example.toml) lists every key with its
+default value.
+
+```toml
+[font]
+family = "Inter"
+mono = "JetBrains Mono"
+
+[colors]
+background = "#16171a"
+outputs = "#3d8bff"
+
+[feedback]
+enabled = false
+```
