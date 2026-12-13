@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=allmix
+GenericName=Volume Control
+Comment=Adjust the volume of devices and applications
+Exec=allmix
+Icon=multimedia-volume-control
+Terminal=false
+Categories=AudioVideo;Audio;Mixer;
+Keywords=pipewire;pulseaudio;volume;mixer;sound;
+StartupWMClass=allmix
