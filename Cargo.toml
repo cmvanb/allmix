@@ -10,6 +10,8 @@ gpui = { version = "0.3.0", default-features = false, features = ["font-kit", "w
 gpui_platform = { version = "0.3.0", default-features = false, features = ["wayland"] }
 libpulse-binding = { version = "2.30.1", features = ["pa_v13"] }
 libpulse-sys = "1.23.0"
+serde = "1.0.230"
+toml = "1.2.3"
 
 [patch.crates-io]
 calloop = { git = "https://github.com/zed-industries/calloop", rev = "3759371fee14c40066d64777e2a36b6ffcc22590" }

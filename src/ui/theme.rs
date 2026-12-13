@@ -5,74 +5,89 @@ use gpui::{
     point, prelude::*, px, rgb,
 };
 
+use crate::config::{self, Colors};
 use crate::domain::view::Tab;
 
-pub const MONO_FONT: &str = "DejaVu Sans Mono";
+fn colors() -> Colors {
+    config::active().colors
+}
+
+/// The UI font, or `None` for the system default.
+pub fn ui_font() -> Option<SharedString> {
+    let family = &config::active().font.family;
+    (!family.is_empty()).then(|| family.clone().into())
+}
+
+/// Numeric readouts and scale labels.
+pub fn mono_font() -> SharedString {
+    config::active().font.mono.clone().into()
+}
 
 pub fn color(hex: u32) -> Hsla {
     rgb(hex).into()
 }
 
-pub fn chassis() -> Hsla {
-    color(0x16171a)
+pub fn background() -> Hsla {
+    colors().background
 }
 
 pub fn panel() -> Hsla {
-    color(0x222428)
+    colors().panel
 }
 
 pub fn panel_edge() -> Hsla {
-    color(0x34373d)
+    colors().panel_edge
 }
 
 pub fn recess() -> Hsla {
-    color(0x0c0d0f)
+    colors().recess
 }
 
 pub fn text() -> Hsla {
-    color(0xd4d6da)
+    colors().text
 }
 
 pub fn text_dim() -> Hsla {
-    color(0x868a92)
+    colors().text_dim
 }
 
 pub fn text_faint() -> Hsla {
-    color(0x5a5e66)
+    colors().text_faint
 }
 
-pub fn mute_red() -> Hsla {
-    color(0xf0453a)
+pub fn mute() -> Hsla {
+    colors().mute
 }
 
-pub fn default_green() -> Hsla {
-    color(0x43d16a)
+pub fn default() -> Hsla {
+    colors().default
 }
 
-pub fn lcd_text() -> Hsla {
-    color(0x7fe0ff)
+pub fn lcd() -> Hsla {
+    colors().lcd
 }
 
-pub fn meter_safe() -> Hsla {
-    color(0x3ddc5a)
+pub fn meter_low() -> Hsla {
+    colors().meter_low
 }
 
-pub fn meter_hot() -> Hsla {
-    color(0xf2c230)
+pub fn meter_mid() -> Hsla {
+    colors().meter_mid
 }
 
-pub fn meter_clip() -> Hsla {
-    color(0xff3b30)
+pub fn meter_high() -> Hsla {
+    colors().meter_high
 }
 
 /// Scribble-strip backlight per tab, so the layer is recognizable at a glance.
 pub fn accent(tab: Tab) -> Hsla {
+    let colors = colors();
     match tab {
-        Tab::Outputs => color(0x3d8bff),
-        Tab::Playback => color(0x35c46b),
-        Tab::Inputs => color(0xf0a12c),
-        Tab::Recording => color(0xa774ff),
-        Tab::Configuration => color(0x4cc9de),
+        Tab::Outputs => colors.outputs,
+        Tab::Playback => colors.playback,
+        Tab::Inputs => colors.inputs,
+        Tab::Recording => colors.recording,
+        Tab::Configuration => colors.configuration,
     }
 }
 

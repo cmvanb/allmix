@@ -24,6 +24,7 @@ use gpui::{
 use std::time::{Duration, Instant};
 
 use crate::backend::Backend;
+use crate::config;
 use crate::domain::model::{
     Command, Connection, DeviceId, Direction, Event, Mixer, NodeId, StreamId,
 };
@@ -369,8 +370,9 @@ impl Render for Console {
             .size_full()
             .flex()
             .flex_col()
-            .bg(theme::chassis())
+            .bg(theme::background())
             .text_color(theme::text())
+            .when_some(theme::ui_font(), |root, family| root.font_family(family))
             .child(topbar::render(self, compact, cx))
             .child(div().flex_1().min_h_0().child(self.render_body(cx)))
             .child(self.drag_listeners(cx))
@@ -378,6 +380,9 @@ impl Render for Console {
 }
 
 pub fn open(cx: &mut App, backend: Backend, events: async_channel::Receiver<Event>) {
+    if let Some(path) = config::path() {
+        config::set_active(config::load(&path));
+    }
     let bounds = Bounds::centered(None, size(px(960.), px(600.)), cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),

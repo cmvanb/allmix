@@ -66,7 +66,7 @@ pub fn device(console: &Console, device: &Device, cx: &mut Context<Console>) -> 
     let default = theme::backlit_button(
         ("default", key(node)),
         "DEFAULT",
-        theme::default_green(),
+        theme::default(),
         is_default,
     )
     .on_click(cx.listener(move |console, _, _, cx| {
@@ -264,11 +264,12 @@ fn controls(
             ))
             .into_any_element(),
     };
-    let mute = theme::backlit_button(("mute", key(node)), "MUTE", theme::mute_red(), muted)
-        .on_click(cx.listener(move |console, _, _, cx| {
+    let mute = theme::backlit_button(("mute", key(node)), "MUTE", theme::mute(), muted).on_click(
+        cx.listener(move |console, _, _, cx| {
             console.send(console.mixer.toggle_mute(node));
             cx.notify();
-        }));
+        }),
+    );
     div()
         .flex()
         .flex_col()
@@ -306,19 +307,19 @@ fn readout(level: Option<Volume>, panning: Option<f32>) -> impl IntoElement {
         .border_1()
         .border_color(theme::color(0x000000))
         .bg(theme::color(0x08110f))
-        .font_family(theme::MONO_FONT)
+        .font_family(theme::mono_font())
         .child(
             div()
                 .text_size(px(11.))
                 .line_height(px(13.))
-                .text_color(theme::lcd_text())
+                .text_color(theme::lcd())
                 .child(db),
         )
         .child(
             div()
                 .text_size(px(8.5))
                 .line_height(px(10.))
-                .text_color(theme::lcd_text().opacity(0.5))
+                .text_color(theme::lcd().opacity(0.5))
                 .child(percent),
         )
 }

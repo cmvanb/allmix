@@ -81,9 +81,9 @@ fn latency(console: &Console, device: &Device, cx: &mut Context<Console>) -> Opt
         .border_1()
         .border_color(theme::color(0x000000))
         .bg(theme::color(0x08110f))
-        .font_family(theme::MONO_FONT)
+        .font_family(theme::mono_font())
         .text_size(px(11.))
-        .text_color(theme::lcd_text())
+        .text_color(theme::lcd())
         .child(format::latency_ms(offset))
         .on_click(cx.listener(move |console, event: &gpui::ClickEvent, _, _| {
             if event.click_count() >= 2 {
@@ -129,8 +129,8 @@ fn passthrough(device: &Device, enabled: &BTreeSet<Encoding>, cx: &mut Context<C
             .text_size(px(9.))
             .map(|d| {
                 if on {
-                    d.bg(theme::default_green())
-                        .border_color(theme::default_green())
+                    d.bg(theme::default())
+                        .border_color(theme::default())
                         .text_color(theme::color(0x0b0c0e))
                         .child("✓")
                 } else {

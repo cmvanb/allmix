@@ -68,7 +68,7 @@ fn scale_labels() -> impl IntoElement {
                     len: tick.label.len(),
                     font: Font {
                         weight,
-                        ..font(theme::MONO_FONT)
+                        ..font(theme::mono_font())
                     },
                     color,
                     background_color: None,
@@ -265,9 +265,9 @@ fn meter(peak: f32, muted: bool) -> impl IntoElement {
             window.paint_quad(gpui::fill(bounds.dilate(px(1.)), theme::recess()));
             for segment in 0..segments {
                 let color = match scale::zone(segment, segments) {
-                    Zone::Safe => theme::meter_safe(),
-                    Zone::Hot => theme::meter_hot(),
-                    Zone::Clip => theme::meter_clip(),
+                    Zone::Safe => theme::meter_low(),
+                    Zone::Hot => theme::meter_mid(),
+                    Zone::Clip => theme::meter_high(),
                 };
                 let color = if segment >= lit {
                     color.opacity(0.09)
