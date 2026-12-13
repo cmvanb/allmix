@@ -18,12 +18,17 @@ use gpui::{
     Pixels, Task, Window, WindowBounds, WindowOptions, canvas, div, prelude::*, px, size,
 };
 
+use std::time::{Duration, Instant};
+
 use crate::backend::Backend;
 use crate::domain::model::{
     Command, Connection, DeviceId, Direction, Event, Mixer, NodeId, StreamId,
 };
 use crate::domain::view::{DeviceFilter, StreamFilter, Tab, TabContent};
 use crate::domain::volume::Volume;
+
+/// Meter-only updates redraw at most this often; peaks arrive per node at ~25 Hz each.
+const METER_FRAME: Duration = Duration::from_millis(33);
 
 /// The per-tab "Show:" choices, kept while switching tabs.
 #[derive(Debug, Clone, Copy)]
@@ -117,9 +122,17 @@ impl Console {
         cx: &mut Context<Self>,
     ) -> Self {
         let pump = cx.spawn(async move |this, cx| {
+            let mut last_frame = Instant::now();
             while let Ok(first) = events.recv().await {
                 let mut batch = vec![first];
                 batch.extend(std::iter::from_fn(|| events.try_recv().ok()));
+                let meters_only = batch.iter().all(|e| matches!(e, Event::Peak(..)));
+                let wait = METER_FRAME.saturating_sub(last_frame.elapsed());
+                if meters_only && !wait.is_zero() {
+                    cx.background_executor().timer(wait).await;
+                    batch.extend(std::iter::from_fn(|| events.try_recv().ok()));
+                }
+                last_frame = Instant::now();
                 let applied = this.update(cx, |console, cx| {
                     batch.into_iter().for_each(|e| console.mixer.apply(e));
                     cx.notify();
