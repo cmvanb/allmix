@@ -1,11 +1,13 @@
 //! Turns UI commands into server requests.
 
 use std::collections::BTreeSet;
+use std::thread;
 
 use libpulse_binding::context::Context;
 use libpulse_binding::context::introspect::Introspector;
 use libpulse_binding::volume::ChannelVolumes as PulseVolumes;
 
+use super::formats;
 use super::state::Shared;
 use super::volume::to_pulse;
 use crate::domain::model::{Command, Direction, Encoding, NodeId};
@@ -137,7 +139,18 @@ pub fn execute(request: Request, context: &mut Context, introspector: &mut Intro
             port,
             offset_us,
         } => drop(i.set_port_latency_offset(&card, &port, offset_us, None)),
-        Request::SinkFormats(..) => {}
+        Request::SinkFormats(sink, encodings) => {
+            let saved = thread::Builder::new()
+                .name("allmix-formats".into())
+                .spawn(move || {
+                    if let Err(e) = formats::save_sink_formats(sink, &encodings) {
+                        eprintln!("allmix: saving formats of sink {sink} failed: {e:?}");
+                    }
+                });
+            if let Err(e) = saved {
+                eprintln!("allmix: cannot save sink formats: {e}");
+            }
+        }
     }
 }
 

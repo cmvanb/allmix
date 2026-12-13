@@ -144,6 +144,7 @@ dependencies = [
  "gpui",
  "gpui_platform",
  "libpulse-binding",
+ "libpulse-sys",
 ]
 
 [[package]]
