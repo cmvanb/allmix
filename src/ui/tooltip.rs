@@ -15,7 +15,7 @@ impl Render for TextTooltip {
             .rounded(px(4.))
             .border_1()
             .border_color(theme::panel_edge())
-            .bg(theme::lighten(theme::recess(), 0.02))
+            .bg(theme::darken(theme::popover(), 0.44))
             .text_size(px(11.))
             .text_color(theme::text())
             .when_some(theme::ui_font(), |tip, family| tip.font_family(family))
