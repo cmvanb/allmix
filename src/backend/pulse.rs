@@ -112,6 +112,7 @@ fn run(commands: async_channel::Receiver<Command>, events: async_channel::Sender
         }
         if let Some(live) = session.as_mut() {
             live.update_meters(&shared);
+            live.update_feedback();
         }
     }
     if let Some(live) = session.take() {

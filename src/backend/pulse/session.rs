@@ -63,6 +63,12 @@ impl Session {
         }
     }
 
+    pub fn update_feedback(&mut self) {
+        if self.is_ready() {
+            self.feedback.service(&mut self.context);
+        }
+    }
+
     pub fn is_dead(&self) -> bool {
         matches!(self.context.get_state(), State::Failed | State::Terminated)
     }
@@ -106,6 +112,7 @@ impl Session {
 
     pub fn close(mut self, shared: &SharedRef) {
         self.meters = Meters::default();
+        self.feedback = Feedback::default();
         // Disconnect first so no callback can reach closures freed below.
         self.context.set_subscribe_callback(None);
         self.context.disconnect();
