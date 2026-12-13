@@ -1,4 +1,5 @@
 mod classify;
+mod convert;
 mod volume;
 
 use crate::domain::model::{Command, Event};
