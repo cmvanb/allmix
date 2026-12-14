@@ -34,6 +34,7 @@ use std::rc::Rc;
 use std::task::Poll;
 use std::time::{Duration, Instant};
 
+use ballistics::Ballistics;
 use carry::{Carry, Grip, View};
 
 use crate::backend::Backend;
@@ -87,7 +88,7 @@ enum Menu {
 
 pub struct Console {
     mixer: Mixer,
-    meters: ballistics::Ballistics,
+    meters: Ballistics,
     backend: Backend,
     tab: Tab,
     filters: Filters,
@@ -144,9 +145,8 @@ impl Console {
                 let dt = last_frame.elapsed();
                 last_frame = Instant::now();
                 let applied = this.update(cx, |console, cx| {
-                    batch.into_iter().for_each(|e| console.mixer.apply(e));
                     cx.notify();
-                    console.meters.step(&console.mixer.peaks, dt)
+                    absorb(&mut console.mixer, &mut console.meters, batch, dt)
                 });
                 let Ok(still_falling) = applied else { break };
                 falling = still_falling;
@@ -154,7 +154,7 @@ impl Console {
         });
         Console {
             mixer: Mixer::default(),
-            meters: ballistics::Ballistics::default(),
+            meters: Ballistics::default(),
             backend,
             tab: Tab::default(),
             filters: Filters::default(),
@@ -524,6 +524,12 @@ impl Console {
         .absolute()
         .size_full()
     }
+}
+
+/// Applies a batch of events and steps the meters by `dt`; returns whether any is still falling.
+fn absorb(mixer: &mut Mixer, meters: &mut Ballistics, batch: Vec<Event>, dt: Duration) -> bool {
+    batch.into_iter().for_each(|e| mixer.apply(e));
+    meters.step(&mixer.peaks, dt)
 }
 
 /// Resolves with `first`'s output, or `None` once `deadline` passes.
