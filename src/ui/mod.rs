@@ -8,6 +8,7 @@ mod format;
 mod gesture;
 mod knob;
 mod layout;
+mod lifted;
 mod menu;
 mod mixer;
 mod paint;
@@ -15,14 +16,15 @@ mod route;
 mod scale;
 mod setup;
 mod strip;
+mod svg;
 mod theme;
 mod tooltip;
 mod topbar;
 
 use gpui::{
-    App, Bounds, Context, CursorStyle, DispatchPhase, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, Pixels, Point, ScrollHandle, Task, Window, WindowBounds, WindowOptions, canvas,
-    div, point, prelude::*, px, size,
+    App, Bounds, Context, Corners, CursorStyle, DispatchPhase, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollHandle, Task, Window, WindowBounds,
+    WindowOptions, canvas, div, point, prelude::*, px, size,
 };
 
 use std::cell::RefCell;
@@ -94,6 +96,7 @@ pub struct Console {
     drag: Option<Drag>,
     carry: Carry,
     cards: Cards,
+    lifted: lifted::Lifted,
     /// When the carry animations last stepped.
     stepped: Option<Instant>,
     menu: Option<Menu>,
@@ -142,6 +145,7 @@ impl Console {
             drag: None,
             carry: Carry::Idle,
             cards: Cards::default(),
+            lifted: lifted::Lifted::default(),
             stepped: None,
             menu: None,
             _events: pump,
@@ -341,14 +345,15 @@ impl Console {
         cx.notify();
     }
 
-    /// Steps the carry by the time since the last frame and scrolls at the mixer's edges. Asks
-    /// for another frame while anything moves.
-    fn animate(&mut self, window: &mut Window) {
+    /// Steps the carry by the time since the last frame, scrolls at the mixer's edges, and
+    /// brings the carried card's image up to date. Asks for another frame while anything moves.
+    fn animate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.tab != Tab::Mixer {
             self.carry = Carry::Idle;
         }
         let Some(section) = self.carry.section() else {
             self.stepped = None;
+            self.lifted.clear(window);
             return;
         };
         let now = Instant::now();
@@ -379,9 +384,18 @@ impl Console {
         if self.carry.is_moving(&view) {
             window.request_animation_frame();
         }
-        if self.carry.pose().is_none() {
+        let (Some(grip), Some(pose)) = (self.carry.carried().cloned(), self.carry.pose()) else {
             self.stepped = None;
-        }
+            self.lifted.clear(window);
+            return;
+        };
+        let strips = self.mixer.strips(section, &self.filters, &self.order);
+        let Some(&strip) = strips.iter().find(|s| s.node() == grip.node) else {
+            return;
+        };
+        let face = strip::Face::of(self, strip);
+        let snapshot = lifted::snapshot(&face, grip.card.h, window, cx);
+        self.lifted.update(snapshot, grip.grab(), pose, window);
     }
 
     fn begin_pan(&mut self, x: Pixels, cx: &mut Context<Self>) {
@@ -421,17 +435,24 @@ impl Console {
 
     /// A held control, a carried strip or a panned mixer follows the pointer anywhere in the
     /// window until release. Registered every frame so a release arriving before the next frame
-    /// still ends the gesture.
-    fn drag_listeners(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    /// still ends the gesture. Painted last, so the carried strip's image lies on top.
+    fn drag_listeners(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let dragging = self.drag.is_some();
         let panning = self.pan.is_some();
         let carrying = self.carry.is_lifted();
+        let lifted = self
+            .carry
+            .pose()
+            .and_then(|pose| self.lifted.placed(pose.pivot, window.scale_factor()));
         let pannable = self.tab == Tab::Mixer;
         let scroll = self.scroll.clone();
         let console = cx.entity();
         canvas(
             |_, _, _| (),
             move |_, _, window, _| {
+                if let Some((image, bounds)) = lifted {
+                    let _ = window.paint_image(bounds, bounds, Corners::default(), image, 0, false);
+                }
                 if dragging {
                     window.set_window_cursor_style(CursorStyle::ResizeUpDown);
                 } else if panning || carrying {
@@ -498,7 +519,7 @@ fn centered_note(text: &'static str) -> impl IntoElement {
 
 impl Render for Console {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.animate(window);
+        self.animate(window, cx);
         let compact = window.viewport_size().width < px(560.);
         div()
             .relative()
@@ -510,7 +531,7 @@ impl Render for Console {
             .when_some(theme::ui_font(), |root, family| root.font_family(family))
             .child(topbar::render(self, compact, cx))
             .child(div().flex_1().min_h_0().child(self.render_body(cx)))
-            .child(self.drag_listeners(cx))
+            .child(self.drag_listeners(window, cx))
     }
 }
 
@@ -532,6 +553,7 @@ pub fn open(
         window_min_size: Some(size(px(320.), px(360.))),
         ..Default::default()
     };
+    lifted::warm_fonts();
     cx.open_window(options, |_, cx| {
         cx.new(|cx| Console::new(backend, events, watch, store, cx))
     })

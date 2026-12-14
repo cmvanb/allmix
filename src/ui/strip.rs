@@ -8,7 +8,7 @@ use gpui::{
 use super::fader::{self, Fader};
 use super::knob::{self, Knob};
 use super::layout::{
-    BORDER, GAP, INNER_W, KEY_H, PAD, READOUT_H, ROUTE_H, SCRIBBLE_H, SETUP_H, STRIP_W,
+    BORDER, GAP, INNER_W, KEY_H, Kind, PAD, READOUT_H, ROUTE_H, SCRIBBLE_H, SETUP_H, STRIP_W,
 };
 use super::paint::Lettering;
 use super::{Console, Control, Menu, format, menu, route, setup, theme, tooltip};
@@ -22,12 +22,15 @@ pub const PLATE_PAD_X: f32 = 3.;
 /// The scribble strip's width inside its border and padding.
 pub const SCRIBBLE_TEXT_W: f32 = INNER_W - 2. * BORDER - 2. * PLATE_PAD_X;
 pub const TARGET_W: f32 = STRIP_W - 10. - 14.;
+/// A key label's room inside the key's border and padding.
+pub const KEY_TEXT_W: f32 = INNER_W - 2. * BORDER - 2. * theme::KEY_PAD_X;
 pub const READOUT_RADIUS: f32 = 2.;
 pub const READOUT_PAD_Y: f32 = 2.;
 
 pub const TITLE: Lettering = Lettering::ui(10.).bold().leading(12.);
 pub const SUBTITLE: Lettering = Lettering::ui(9.).leading(12.);
 pub const SETUP_LABEL: Lettering = Lettering::ui(8.5).bold();
+pub const KEY_LABEL: Lettering = Lettering::ui(10.).bold();
 pub const VERB: Lettering = Lettering::ui(7.5).bold();
 pub const TARGET: Lettering = Lettering::ui(9.5);
 pub const LEVEL: Lettering = Lettering::mono(11.).leading(13.);
@@ -198,6 +201,13 @@ impl Face {
             (None, Some(v)) => (format!("{} dB", format::db(v)), format::percent(v)),
             (None, None) => ("FIXED".into(), String::new()),
         };
+    }
+
+    pub fn kind(&self) -> Kind {
+        match self.keys {
+            Keys::Device { .. } => Kind::Device,
+            Keys::Stream { .. } => Kind::Stream,
+        }
     }
 }
 

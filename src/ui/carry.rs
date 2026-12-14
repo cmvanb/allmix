@@ -68,6 +68,10 @@ impl Grip {
             grab: (pointer.0 - card.x, pointer.1 - card.y),
         }
     }
+
+    pub fn grab(&self) -> (f32, f32) {
+        self.grab
+    }
 }
 
 /// From the press on a label to the card back in its socket.
