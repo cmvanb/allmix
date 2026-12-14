@@ -46,6 +46,7 @@ package() {
 	cd allmix
 	install -Dm755 target/release/allmix "$pkgdir/usr/bin/allmix"
 	install -Dm644 allmix.desktop "$pkgdir/usr/share/applications/allmix.desktop"
+	install -Dm644 assets/allmix.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/allmix.svg"
 	install -Dm644 config.example.toml "$pkgdir/usr/share/doc/allmix/config.example.toml"
 	install -Dm644 README.md "$pkgdir/usr/share/doc/allmix/README.md"
 	install -Dm644 assets/CREDITS "$pkgdir/usr/share/licenses/allmix/CREDITS"
