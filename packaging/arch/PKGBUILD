@@ -46,7 +46,10 @@ package() {
 	cd darkfader
 	install -Dm755 target/release/darkfader "$pkgdir/usr/bin/darkfader"
 	install -Dm644 darkfader.desktop "$pkgdir/usr/share/applications/darkfader.desktop"
-	install -Dm644 assets/darkfader.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/darkfader.svg"
+	for s in 16 22 24 32 48 64 96 128 256 512; do
+		install -Dm644 "assets/icons/darkfader-${s}.png" \
+			"$pkgdir/usr/share/icons/hicolor/${s}x${s}/apps/darkfader.png"
+	done
 	install -Dm644 config.example.toml "$pkgdir/usr/share/doc/darkfader/config.example.toml"
 	install -Dm644 README.md "$pkgdir/usr/share/doc/darkfader/README.md"
 	install -Dm644 assets/CREDITS "$pkgdir/usr/share/licenses/darkfader/CREDITS"
