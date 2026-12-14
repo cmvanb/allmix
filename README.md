@@ -29,12 +29,12 @@ cargo run --release -- --demo
 
 ## Install on Arch Linux
 
-`packaging/arch/PKGBUILD` builds the committed `HEAD` of this checkout as
+`pkg/arch/PKGBUILD` builds the committed `HEAD` of this checkout as
 `darkfader-git`.
 It installs the `darkfader` binary and a desktop entry.
 
 ```sh
-cd packaging/arch
+cd pkg/arch
 makepkg -si
 ```
 
