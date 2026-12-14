@@ -101,8 +101,8 @@ family = "Inter"
 mono = "JetBrains Mono"
 
 [colors]
-background = "#16171a"
-outputs = "#3d8bff"
+background = "#232836"
+outputs = "#3580e4"
 
 [feedback]
 enabled = false

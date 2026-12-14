@@ -12,41 +12,41 @@ mono = "DejaVu Sans Mono"
 
 [colors]
 # Surfaces
-background = "#16171a"
-bar = "#1d1e22"
-panel = "#222428"
-panel_edge = "#34373d"
-recess = "#0c0d0f"
-popover = "#1d1f23"
-button = "#2b2d31"
-hover = "#2c2f34"
-shadow = "#000000"
+background = "#232836"
+bar = "#30384b"
+panel = "#293041"
+panel_edge = "#3c4861"
+recess = "#01080f"
+popover = "#30384b"
+button = "#364056"
+hover = "#3c4861"
+shadow = "#01080f"
 
 # Text
-text = "#d4d6da"
-text_dim = "#868a92"
-text_faint = "#5a5e66"
-lcd = "#7fe0ff"
+text = "#e5ccbc"
+text_dim = "#ccaa99"
+text_faint = "#93776e"
+lcd = "#62ddc5"
 
 # Section accents: scribble strips and tabs
-outputs = "#3d8bff"
-playback = "#35c46b"
-inputs = "#f0a12c"
-recording = "#a774ff"
-configuration = "#4cc9de"
+outputs = "#3580e4"
+playback = "#67da52"
+inputs = "#ffa321"
+recording = "#b566ea"
+configuration = "#3fd5b9"
 
 # Keys
-mute = "#f0453a"
-default = "#43d16a"
+mute = "#ff2220"
+default = "#7ce35b"
 
 # Meters, bottom to top
-meter_low = "#3ddc5a"
-meter_mid = "#f2c230"
-meter_high = "#ff3b30"
+meter_low = "#67da52"
+meter_mid = "#ffdd3f"
+meter_high = "#ff2220"
 
 # Fader caps and knobs; highlights and shading derive from these
-fader_cap = "#b4b6bb"
-knob = "#3c3f44"
+fader_cap = "#adbcd2"
+knob = "#42506c"
 
 [feedback]
 # Play a sound on an output device when its fader moves.
