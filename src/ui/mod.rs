@@ -599,3 +599,39 @@ pub fn open(
     .detach_and_log_err(cx);
     cx.activate(true);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::model::{Device, DeviceKind, Direction};
+
+    const SINK: DeviceId = DeviceId {
+        direction: Direction::Output,
+        index: 1,
+    };
+
+    fn sink() -> Event {
+        Event::DeviceChanged(Device {
+            id: SINK,
+            name: "speakers".into(),
+            description: String::new(),
+            kind: DeviceKind::Virtual,
+            volume: Default::default(),
+            muted: false,
+            ports: vec![],
+            active_port: None,
+            card: None,
+            formats: None,
+        })
+    }
+
+    #[test]
+    fn peak_shows_when_silence_follows_in_the_same_batch() {
+        let (mut mixer, mut meters) = (Mixer::default(), Ballistics::default());
+        let node = NodeId::Device(SINK);
+        absorb(&mut mixer, &mut meters, vec![sink()], Duration::ZERO);
+        let blip = vec![Event::Peak(node, 0.085), Event::Peak(node, 0.0)];
+        assert!(absorb(&mut mixer, &mut meters, blip, METER_FRAME));
+        assert_eq!(meters.level(node), 0.085);
+    }
+}
