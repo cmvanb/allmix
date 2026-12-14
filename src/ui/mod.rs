@@ -528,8 +528,14 @@ impl Console {
 
 /// Applies a batch of events and steps the meters by `dt`; returns whether any is still falling.
 fn absorb(mixer: &mut Mixer, meters: &mut Ballistics, batch: Vec<Event>, dt: Duration) -> bool {
-    batch.into_iter().for_each(|e| mixer.apply(e));
-    meters.step(&mixer.peaks, dt)
+    let mut hits = Vec::new();
+    for event in batch {
+        if let Event::Peak(node, level) = event {
+            hits.push((node, level));
+        }
+        mixer.apply(event);
+    }
+    meters.step(&mixer.peaks, &hits, dt)
 }
 
 /// Resolves with `first`'s output, or `None` once `deadline` passes.

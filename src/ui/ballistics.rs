@@ -16,14 +16,27 @@ pub struct Ballistics {
 }
 
 impl Ballistics {
-    /// Advances every meter by `dt` toward its latest `peaks`; returns whether any is still falling.
-    pub fn step(&mut self, peaks: &HashMap<NodeId, f32>, dt: Duration) -> bool {
+    /// Falls back over `dt`, then rises to the latest `peaks` and to every peak in `hits` since
+    /// the last step; returns whether any meter is still falling.
+    pub fn step(
+        &mut self,
+        peaks: &HashMap<NodeId, f32>,
+        hits: &[(NodeId, f32)],
+        dt: Duration,
+    ) -> bool {
         let fall = 10f32.powf(-FALL_DB_PER_SECOND * dt.as_secs_f32() / 20.0);
         let floor = 10f32.powf(METER_FLOOR_DB / 20.0);
         self.shown.retain(|node, _| peaks.contains_key(node));
         for (&node, &peak) in peaks {
             let shown = self.shown.entry(node).or_default();
             *shown = peak.max(*shown * fall);
+        }
+        for (node, hit) in hits {
+            if let Some(shown) = self.shown.get_mut(node) {
+                *shown = shown.max(*hit);
+            }
+        }
+        for shown in self.shown.values_mut() {
             if *shown < floor {
                 *shown = 0.0;
             }
@@ -57,17 +70,17 @@ mod tests {
     #[test]
     fn rise_is_immediate() {
         let mut meters = Ballistics::default();
-        meters.step(&peaks(0.0), Duration::ZERO);
-        assert!(!meters.step(&peaks(0.5), Duration::from_millis(1)));
+        meters.step(&peaks(0.0), &[], Duration::ZERO);
+        assert!(!meters.step(&peaks(0.5), &[], Duration::from_millis(1)));
         assert_eq!(meters.level(NODE), 0.5);
     }
 
     #[test]
     fn falls_at_a_steady_rate() {
         let mut meters = Ballistics::default();
-        meters.step(&peaks(1.0), Duration::ZERO);
+        meters.step(&peaks(1.0), &[], Duration::ZERO);
         for _ in 0..10 {
-            assert!(meters.step(&peaks(0.0), Duration::from_millis(17)));
+            assert!(meters.step(&peaks(0.0), &[], Duration::from_millis(17)));
         }
         let expected = -FALL_DB_PER_SECOND * 0.17;
         assert!((db(meters.level(NODE)) - expected).abs() < 0.01);
@@ -76,24 +89,24 @@ mod tests {
     #[test]
     fn falls_no_lower_than_the_current_peak() {
         let mut meters = Ballistics::default();
-        meters.step(&peaks(1.0), Duration::ZERO);
-        assert!(!meters.step(&peaks(0.5), Duration::from_secs(1)));
+        meters.step(&peaks(1.0), &[], Duration::ZERO);
+        assert!(!meters.step(&peaks(0.5), &[], Duration::from_secs(1)));
         assert_eq!(meters.level(NODE), 0.5);
     }
 
     #[test]
     fn settles_at_silence_below_the_ladder() {
         let mut meters = Ballistics::default();
-        meters.step(&peaks(1.0), Duration::ZERO);
-        assert!(!meters.step(&peaks(0.0), Duration::from_secs(6)));
+        meters.step(&peaks(1.0), &[], Duration::ZERO);
+        assert!(!meters.step(&peaks(0.0), &[], Duration::from_secs(6)));
         assert_eq!(meters.level(NODE), 0.0);
     }
 
     #[test]
     fn removed_node_shows_nothing() {
         let mut meters = Ballistics::default();
-        meters.step(&peaks(1.0), Duration::ZERO);
-        assert!(!meters.step(&HashMap::new(), Duration::ZERO));
+        meters.step(&peaks(1.0), &[], Duration::ZERO);
+        assert!(!meters.step(&HashMap::new(), &[], Duration::ZERO));
         assert_eq!(meters.level(NODE), 0.0);
     }
 }
