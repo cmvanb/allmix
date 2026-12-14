@@ -6,7 +6,8 @@ use gpui::{
 };
 
 use super::fader::{self, Fader};
-use super::{Console, Control, Menu, format, knob, menu, route, setup, theme, tooltip};
+use super::knob::{self, Knob};
+use super::{Console, Control, Menu, format, menu, route, setup, theme, tooltip};
 use crate::domain::model::{Availability, Device, DeviceId, Direction, NodeId, Stream, StreamId};
 use crate::domain::view::{Section, Strip};
 use crate::domain::volume::Volume;
@@ -368,20 +369,15 @@ fn controls(
         .filter(|d| d.node == node && d.control == Control::Balance)
         .map(|d| d.value);
     let peak = console.mixer.peaks.get(&node).copied().unwrap_or(0.);
-    let knob_row = match balance {
-        Some(balance) => knob::render(node, balance, accent, entity.clone()).into_any_element(),
-        None => div()
-            .h(px(32.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .text_size(px(8.5))
-            .text_color(theme::text_faint())
-            .child(format::channel_layout(
-                volume.map_or(1, |v| v.channels().len()),
-            ))
-            .into_any_element(),
-    };
+    let knob_row = knob::render(
+        Knob {
+            node,
+            balance,
+            channels: volume.map_or(1, |v| v.channels().len()),
+            accent,
+        },
+        entity.clone(),
+    );
     let mute = theme::backlit_button(("mute", key(node)), "MUTE", theme::mute(), muted).on_click(
         cx.listener(move |console, _, _, cx| {
             console.send(console.mixer.toggle_mute(node));
