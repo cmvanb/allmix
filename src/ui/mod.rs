@@ -1,5 +1,6 @@
 //! The console window.
 
+mod ballistics;
 mod cards;
 mod carry;
 mod fader;
@@ -30,6 +31,7 @@ use gpui::{
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::task::Poll;
 use std::time::{Duration, Instant};
 
 use carry::{Carry, Grip, View};
@@ -85,6 +87,7 @@ enum Menu {
 
 pub struct Console {
     mixer: Mixer,
+    meters: ballistics::Ballistics,
     backend: Backend,
     tab: Tab,
     filters: Filters,
@@ -114,8 +117,23 @@ impl Console {
     ) -> Self {
         let pump = cx.spawn(async move |this, cx| {
             let mut last_frame = Instant::now();
-            while let Ok(first) = events.recv().await {
-                let mut batch = vec![first];
+            let mut falling = false;
+            loop {
+                let mut batch = Vec::new();
+                if falling {
+                    let wait = METER_FRAME.saturating_sub(last_frame.elapsed());
+                    let frame = cx.background_executor().timer(wait);
+                    match first_of(events.recv(), frame).await {
+                        Some(Ok(event)) => batch.push(event),
+                        Some(Err(_)) => break,
+                        None => {}
+                    }
+                } else {
+                    let Ok(event) = events.recv().await else {
+                        break;
+                    };
+                    batch.push(event);
+                }
                 batch.extend(std::iter::from_fn(|| events.try_recv().ok()));
                 let meters_only = batch.iter().all(|e| matches!(e, Event::Peak(..)));
                 let wait = METER_FRAME.saturating_sub(last_frame.elapsed());
@@ -123,18 +141,20 @@ impl Console {
                     cx.background_executor().timer(wait).await;
                     batch.extend(std::iter::from_fn(|| events.try_recv().ok()));
                 }
+                let dt = last_frame.elapsed();
                 last_frame = Instant::now();
                 let applied = this.update(cx, |console, cx| {
                     batch.into_iter().for_each(|e| console.mixer.apply(e));
                     cx.notify();
+                    console.meters.step(&console.mixer.peaks, dt)
                 });
-                if applied.is_err() {
-                    break;
-                }
+                let Ok(still_falling) = applied else { break };
+                falling = still_falling;
             }
         });
         Console {
             mixer: Mixer::default(),
+            meters: ballistics::Ballistics::default(),
             backend,
             tab: Tab::default(),
             filters: Filters::default(),
@@ -504,6 +524,19 @@ impl Console {
         .absolute()
         .size_full()
     }
+}
+
+/// Resolves with `first`'s output, or `None` once `deadline` passes.
+async fn first_of<T>(
+    first: impl Future<Output = T>,
+    deadline: impl Future<Output = ()>,
+) -> Option<T> {
+    let (mut first, mut deadline) = (std::pin::pin!(first), std::pin::pin!(deadline));
+    std::future::poll_fn(|cx| match first.as_mut().poll(cx) {
+        Poll::Ready(value) => Poll::Ready(Some(value)),
+        Poll::Pending => deadline.as_mut().poll(cx).map(|()| None),
+    })
+    .await
 }
 
 fn centered_note(text: &'static str) -> impl IntoElement {

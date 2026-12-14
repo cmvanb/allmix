@@ -194,7 +194,7 @@ impl Face {
             .and(console.shown(node, Control::Balance));
         self.knob.channels = volume.map_or(1, |v| v.channels().len());
         self.fader.position = volume.and(position);
-        self.fader.peak = console.mixer.peaks.get(&node).copied().unwrap_or(0.);
+        self.fader.peak = console.meters.level(node);
         self.fader.muted = self.muted;
         (self.level, self.percent) = match (panning, level) {
             (Some(balance), _) => (format::balance(balance), "BAL".into()),
