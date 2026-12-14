@@ -30,6 +30,7 @@ impl Drop for Meter {
     fn drop(&mut self) {
         if let Ok(mut stream) = self.stream.try_borrow_mut() {
             stream.set_read_callback(None);
+            stream.set_suspended_callback(None);
         }
     }
 }
@@ -76,6 +77,7 @@ fn open(
     }
     let stream = Rc::new(RefCell::new(stream));
     let this = Rc::downgrade(&stream);
+    let silenced = shared.clone();
     stream
         .borrow_mut()
         .set_read_callback(Some(Box::new(move |_| {
@@ -85,6 +87,18 @@ fn open(
             };
             if let Some(shared) = shared.upgrade() {
                 shared.borrow().peak(node, level);
+            }
+        })));
+    // A stream stops receiving data once its source goes idle, so the last peak would stick.
+    let this = Rc::downgrade(&stream);
+    stream
+        .borrow_mut()
+        .set_suspended_callback(Some(Box::new(move || {
+            let Some(stream) = this.upgrade() else { return };
+            if stream.borrow().is_suspended() == Ok(true)
+                && let Some(shared) = silenced.upgrade()
+            {
+                shared.borrow().peak(node, 0.0);
             }
         })));
     let attr = BufferAttr {
