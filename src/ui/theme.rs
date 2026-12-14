@@ -145,11 +145,80 @@ pub fn darken(color: Hsla, amount: f32) -> Hsla {
     )
 }
 
+/// How a lit surface is drawn: a top-to-bottom gradient, its border, the ink on it, and the
+/// glow around it, if any.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Face {
+    pub top: Hsla,
+    pub bottom: Hsla,
+    pub border: Hsla,
+    pub ink: Hsla,
+    pub glow: Option<Hsla>,
+}
+
+impl Face {
+    pub fn background(&self) -> gpui::Background {
+        linear_gradient(
+            180.,
+            linear_color_stop(self.top, 0.),
+            linear_color_stop(self.bottom, 1.),
+        )
+    }
+}
+
+pub const KEY_RADIUS: f32 = 3.;
+pub const KEY_PAD_X: f32 = 6.;
+pub const GLOW_BLUR: f32 = 6.;
+
+/// A key's face, lit in `lit` when `on`.
+pub fn key_face(lit: Hsla, on: bool) -> Face {
+    if on {
+        Face {
+            top: lit,
+            bottom: darken(lit, 0.25),
+            border: darken(lit, 0.45),
+            ink: ink(),
+            glow: Some(lit.opacity(0.45)),
+        }
+    } else {
+        let key = button();
+        Face {
+            top: lighten(key, 0.05),
+            bottom: darken(key, 0.11),
+            border: darken(key, 0.6),
+            ink: darken(lit, 0.15).opacity(0.75),
+            glow: None,
+        }
+    }
+}
+
+/// The backlit face of a scribble strip.
+pub fn plate_face(accent: Hsla) -> Face {
+    Face {
+        top: accent,
+        bottom: darken(accent, 0.18),
+        border: darken(accent, 0.5),
+        ink: legible_on(accent, text(), ink()),
+        glow: None,
+    }
+}
+
+/// A channel strip's body.
+pub fn card_face() -> Face {
+    Face {
+        top: lighten(panel(), 0.03),
+        bottom: panel(),
+        border: panel_edge(),
+        ink: text(),
+        glow: None,
+    }
+}
+
 fn glow(color: Hsla) -> Vec<BoxShadow> {
     vec![BoxShadow {
-        color: color.opacity(0.45),
+        color,
         offset: point(px(0.), px(0.)),
-        blur_radius: px(6.),
+        blur_radius: px(GLOW_BLUR),
         spread_radius: px(0.),
         inset: false,
     }]
@@ -162,38 +231,29 @@ pub fn backlit_button(
     lit: Hsla,
     on: bool,
 ) -> Stateful<Div> {
+    let face = key_face(lit, on);
     let base = div()
         .id(id)
         .flex()
         .items_center()
         .justify_center()
         .h(px(20.))
-        .px(px(6.))
-        .rounded(px(3.))
+        .px(px(KEY_PAD_X))
+        .rounded(px(KEY_RADIUS))
         .border_1()
         .text_size(px(10.))
         .font_weight(gpui::FontWeight::BOLD)
         .cursor_pointer()
-        .child(div().min_w_0().truncate().child(label.into()));
+        .child(div().min_w_0().truncate().child(label.into()))
+        .bg(face.background())
+        .border_color(face.border)
+        .text_color(face.ink)
+        .when_some(face.glow, |key, color| key.shadow(glow(color)));
     if on {
-        base.bg(linear_gradient(
-            180.,
-            linear_color_stop(lit, 0.),
-            linear_color_stop(darken(lit, 0.25), 1.),
-        ))
-        .border_color(darken(lit, 0.45))
-        .text_color(ink())
-        .shadow(glow(lit))
+        base
     } else {
         let key = button();
-        base.bg(linear_gradient(
-            180.,
-            linear_color_stop(lighten(key, 0.05), 0.),
-            linear_color_stop(darken(key, 0.11), 1.),
-        ))
-        .border_color(darken(key, 0.6))
-        .text_color(darken(lit, 0.15).opacity(0.75))
-        .hover(move |s| s.bg(lighten(key, 0.08)))
+        base.hover(move |s| s.bg(lighten(key, 0.08)))
     }
 }
 

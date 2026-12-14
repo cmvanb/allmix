@@ -67,7 +67,7 @@ the stream to another device.
 | Mouse wheel on a fader | Change volume by 2% per notch |
 | Double-click a fader | Return to 0 dB |
 | Double-click a knob | Center the balance |
-| Drag a strip's label | Move the strip within its section |
+| Drag a strip's label | Pick the strip up and move it within its section |
 | Hold the middle button and move | Scroll the mixer sideways |
 
 allmix saves the strip order in `$XDG_STATE_HOME/allmix/order.toml`, which

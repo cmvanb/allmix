@@ -1,7 +1,20 @@
 //! Where each part of a channel strip sits.
 
+pub const STRIP_W: f32 = 88.;
+pub const BORDER: f32 = 1.;
+pub const PAD: f32 = 5.;
+/// Space between the parts stacked in a strip.
+pub const GAP: f32 = 5.;
+pub const SCRIBBLE_H: f32 = 32.;
+pub const SETUP_H: f32 = 16.;
 pub const KNOB_ROW_H: f32 = 32.;
 pub const FADER_MIN_H: f32 = 120.;
+/// Border, vertical padding, then the level line over the percent line.
+pub const READOUT_H: f32 = 2. * (BORDER + 2.) + 13. + 10.;
+pub const KEY_H: f32 = 20.;
+pub const ROUTE_H: f32 = 30.;
+/// The width parts get inside the strip's border and padding.
+pub const INNER_W: f32 = STRIP_W - 2. * (BORDER + PAD);
 
 /// A rectangle; strip parts use the card's top left corner as origin.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]

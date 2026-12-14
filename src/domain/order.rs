@@ -39,6 +39,14 @@ impl Order {
         }
     }
 
+    /// Moves `dragged` so it shows at `index` among the keys `shown` on screen.
+    pub fn move_to(&mut self, section: Section, shown: &[&str], dragged: &str, index: usize) {
+        let Some(&target) = shown.get(index).or(shown.last()) else {
+            return;
+        };
+        self.move_onto(section, shown, dragged, target);
+    }
+
     pub fn keys(&self, section: Section) -> &[String] {
         self.saved.get(&section).map_or(&[], Vec::as_slice)
     }
@@ -146,6 +154,73 @@ mod tests {
         drag(&m, &filters, &mut order, Section::Outputs, "c", "b");
         assert_eq!(
             shown(&m, &filters, &order, Section::Outputs),
+            ["a", "c", "b"]
+        );
+    }
+
+    fn drop_at(
+        mixer: &Mixer,
+        filters: &Filters,
+        order: &mut Order,
+        section: Section,
+        dragged: &str,
+        index: usize,
+    ) {
+        let keys = shown(mixer, filters, order, section);
+        let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
+        order.move_to(section, &keys, dragged, index);
+    }
+
+    #[test]
+    fn dropping_at_a_slot_lands_the_strip_at_that_index() {
+        let m = mixer([sink(1, "a"), sink(2, "b"), sink(3, "c"), sink(4, "d")]);
+        let filters = Filters::default();
+        let mut order = Order::default();
+        drop_at(&m, &filters, &mut order, Section::Outputs, "a", 2);
+        assert_eq!(
+            shown(&m, &filters, &order, Section::Outputs),
+            ["b", "c", "a", "d"]
+        );
+        drop_at(&m, &filters, &mut order, Section::Outputs, "d", 0);
+        assert_eq!(
+            shown(&m, &filters, &order, Section::Outputs),
+            ["d", "b", "c", "a"]
+        );
+    }
+
+    #[test]
+    fn dropping_at_its_own_slot_or_past_the_end_keeps_the_order_sane() {
+        let m = mixer([sink(1, "a"), sink(2, "b"), sink(3, "c")]);
+        let filters = Filters::default();
+        let mut order = Order::default();
+        drop_at(&m, &filters, &mut order, Section::Outputs, "b", 1);
+        assert_eq!(
+            shown(&m, &filters, &order, Section::Outputs),
+            ["a", "b", "c"]
+        );
+        drop_at(&m, &filters, &mut order, Section::Outputs, "a", 9);
+        assert_eq!(
+            shown(&m, &filters, &order, Section::Outputs),
+            ["b", "c", "a"]
+        );
+    }
+
+    #[test]
+    fn dropping_at_a_slot_skips_hidden_strips() {
+        let m = mixer([
+            sink(1, "a"),
+            virtual_sink(2, "hidden"),
+            sink(3, "b"),
+            sink(4, "c"),
+        ]);
+        let all = Filters::default();
+        let mut hardware = Filters::default();
+        hardware.set_device(Direction::Output, DeviceFilter::Hardware);
+        let mut order = Order::default();
+        drop_at(&m, &all, &mut order, Section::Outputs, "a", 0);
+        drop_at(&m, &hardware, &mut order, Section::Outputs, "c", 1);
+        assert_eq!(
+            shown(&m, &hardware, &order, Section::Outputs),
             ["a", "c", "b"]
         );
     }

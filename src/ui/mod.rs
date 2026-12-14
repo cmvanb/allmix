@@ -1,6 +1,7 @@
 //! The console window.
 
 mod cards;
+mod carry;
 mod fader;
 mod feedback;
 mod format;
@@ -20,23 +21,33 @@ mod topbar;
 
 use gpui::{
     App, Bounds, Context, CursorStyle, DispatchPhase, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, Pixels, ScrollHandle, Task, Window, WindowBounds, WindowOptions, canvas, div,
-    point, prelude::*, px, size,
+    MouseUpEvent, Pixels, Point, ScrollHandle, Task, Window, WindowBounds, WindowOptions, canvas,
+    div, point, prelude::*, px, size,
 };
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
+
+use carry::{Carry, Grip, View};
 
 use crate::backend::Backend;
 use crate::config;
 use crate::domain::model::{Command, Connection, DeviceId, Event, Mixer, NodeId, StreamId};
 use crate::domain::order::Order;
-use crate::domain::view::{Filters, Section, Tab};
+use crate::domain::view::{Filters, Section, Strip, Tab};
 use crate::domain::volume::Volume;
 use crate::order_store::Store;
 
 /// Meter-only updates redraw at most this often; peaks arrive per node at ~25 Hz each.
 const METER_FRAME: Duration = Duration::from_millis(33);
 const CONFIG_POLL: Duration = Duration::from_secs(2);
+/// Animations step by real frame time, but never further than this at once.
+const MAX_STEP: Duration = Duration::from_millis(50);
+
+/// Window bounds of every strip card as last laid out.
+type Cards = Rc<RefCell<HashMap<NodeId, Bounds<Pixels>>>>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Control {
@@ -81,6 +92,10 @@ pub struct Console {
     scroll: ScrollHandle,
     pan: Option<Pan>,
     drag: Option<Drag>,
+    carry: Carry,
+    cards: Cards,
+    /// When the carry animations last stepped.
+    stepped: Option<Instant>,
     menu: Option<Menu>,
     _events: Task<()>,
     _config: Option<Task<()>>,
@@ -125,6 +140,9 @@ impl Console {
             scroll: ScrollHandle::new(),
             pan: None,
             drag: None,
+            carry: Carry::Idle,
+            cards: Cards::default(),
+            stepped: None,
             menu: None,
             _events: pump,
             _config: watch.map(|watch| Self::follow_config(watch, cx)),
@@ -271,19 +289,99 @@ impl Console {
         }
     }
 
-    /// Moves the strip keyed `dragged` to the place of `target` and remembers the new order.
-    fn reorder(&mut self, section: Section, dragged: &str, target: &str, cx: &mut Context<Self>) {
+    /// A press on a strip's label; moving far enough with the button held lifts the strip.
+    fn press(
+        &mut self,
+        node: NodeId,
+        section: Section,
+        key: &str,
+        index: usize,
+        pointer: Point<Pixels>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(card) = self.cards.borrow().get(&node).copied() else {
+            return;
+        };
+        let scroll = self.scroll.offset().x.as_f32();
+        let pointer = (pointer.x.as_f32(), pointer.y.as_f32());
+        let card = paint::rect(card);
+        let grip = Grip::new(node, section, key.to_owned(), card, index, scroll, pointer);
+        self.carry = Carry::press(grip, pointer);
+        cx.notify();
+    }
+
+    fn carry_to(&mut self, pointer: Point<Pixels>, cx: &mut Context<Self>) {
+        if matches!(self.carry, Carry::Pressed { .. } | Carry::Lifted(_)) {
+            self.carry
+                .pointer_moved((pointer.x.as_f32(), pointer.y.as_f32()));
+            cx.notify();
+        }
+    }
+
+    /// Sets a carried strip down in the slot under it and remembers the new order.
+    fn put_down(&mut self, cx: &mut Context<Self>) {
+        let pressed = matches!(self.carry, Carry::Pressed { .. });
+        let Some(landing) = self.carry.release() else {
+            if pressed {
+                cx.notify();
+            }
+            return;
+        };
         let shown: Vec<&str> = self
             .mixer
-            .strips(section, &self.filters, &self.order)
+            .strips(landing.section, &self.filters, &self.order)
             .into_iter()
             .map(|s| s.key())
             .collect();
-        self.order.move_onto(section, &shown, dragged, target);
+        self.order
+            .move_to(landing.section, &shown, &landing.key, landing.index);
         if let Some(store) = &self.store {
             store.save(&self.order);
         }
         cx.notify();
+    }
+
+    /// Steps the carry by the time since the last frame and scrolls at the mixer's edges. Asks
+    /// for another frame while anything moves.
+    fn animate(&mut self, window: &mut Window) {
+        if self.tab != Tab::Mixer {
+            self.carry = Carry::Idle;
+        }
+        let Some(section) = self.carry.section() else {
+            self.stepped = None;
+            return;
+        };
+        let now = Instant::now();
+        let dt = self.stepped.map_or(Duration::ZERO, |last| {
+            now.duration_since(last).min(MAX_STEP)
+        });
+        self.stepped = Some(now);
+        let nodes: Vec<NodeId> = self
+            .mixer
+            .strips(section, &self.filters, &self.order)
+            .into_iter()
+            .map(Strip::node)
+            .collect();
+        let bounds = self.scroll.bounds();
+        let view = View {
+            nodes: &nodes,
+            scroll: self.scroll.offset().x.as_f32(),
+            left: bounds.left().as_f32(),
+            right: bounds.right().as_f32(),
+        };
+        let scroll_by = self.carry.step(dt.as_secs_f32(), &view);
+        if scroll_by != 0. {
+            let max = self.scroll.max_offset().x;
+            let offset = (self.scroll.offset().x - px(scroll_by)).clamp(-max, px(0.));
+            self.scroll
+                .set_offset(point(offset, self.scroll.offset().y));
+        }
+        if self.carry.is_moving(&view) {
+            window.request_animation_frame();
+        }
+        if self.carry.pose().is_none() {
+            self.stepped = None;
+        }
     }
 
     fn begin_pan(&mut self, x: Pixels, cx: &mut Context<Self>) {
@@ -321,12 +419,13 @@ impl Console {
         }
     }
 
-    /// A held control or a panned mixer follows the pointer anywhere in the window until
-    /// release. Registered every frame so a release arriving before the next frame still ends
-    /// the gesture.
+    /// A held control, a carried strip or a panned mixer follows the pointer anywhere in the
+    /// window until release. Registered every frame so a release arriving before the next frame
+    /// still ends the gesture.
     fn drag_listeners(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let dragging = self.drag.is_some();
         let panning = self.pan.is_some();
+        let carrying = self.carry.is_lifted();
         let pannable = self.tab == Tab::Mixer;
         let scroll = self.scroll.clone();
         let console = cx.entity();
@@ -335,7 +434,7 @@ impl Console {
             move |_, _, window, _| {
                 if dragging {
                     window.set_window_cursor_style(CursorStyle::ResizeUpDown);
-                } else if panning {
+                } else if panning || carrying {
                     window.set_window_cursor_style(CursorStyle::ClosedHand);
                 }
                 let pressed = console.clone();
@@ -354,11 +453,15 @@ impl Console {
                         return;
                     }
                     moved.update(cx, |console, cx| match event.pressed_button {
-                        Some(MouseButton::Left) => console.drag_to(event.position.y, cx),
+                        Some(MouseButton::Left) => {
+                            console.drag_to(event.position.y, cx);
+                            console.carry_to(event.position, cx);
+                        }
                         Some(MouseButton::Middle) => console.pan_to(event.position.x, cx),
                         _ => {
                             console.end_drag(cx);
                             console.end_pan(cx);
+                            console.put_down(cx);
                         }
                     });
                 });
@@ -367,7 +470,10 @@ impl Console {
                         return;
                     }
                     console.update(cx, |console, cx| match event.button {
-                        MouseButton::Left => console.end_drag(cx),
+                        MouseButton::Left => {
+                            console.end_drag(cx);
+                            console.put_down(cx);
+                        }
                         MouseButton::Middle => console.end_pan(cx),
                         _ => {}
                     });
@@ -392,6 +498,7 @@ fn centered_note(text: &'static str) -> impl IntoElement {
 
 impl Render for Console {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.animate(window);
         let compact = window.viewport_size().width < px(560.);
         div()
             .relative()

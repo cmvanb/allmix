@@ -1,20 +1,37 @@
 //! One channel strip: scribble strip, setup, balance, fader, readout and keys.
 
 use gpui::{
-    Anchor, AnyElement, Context, CursorStyle, Div, Entity, Hsla, MouseButton, SharedString,
-    Stateful, Window, div, linear_color_stop, linear_gradient, prelude::*, px,
+    Anchor, AnyElement, BoxShadow, Context, CursorStyle, Div, Hsla, MouseButton, MouseDownEvent,
+    Stateful, div, point, prelude::*, px,
 };
 
 use super::fader::{self, Fader};
 use super::knob::{self, Knob};
+use super::layout::{
+    BORDER, GAP, INNER_W, KEY_H, PAD, READOUT_H, ROUTE_H, SCRIBBLE_H, SETUP_H, STRIP_W,
+};
+use super::paint::Lettering;
 use super::{Console, Control, Menu, format, menu, route, setup, theme, tooltip};
-use crate::domain::model::{Availability, Device, DeviceId, Direction, NodeId, Stream, StreamId};
+use crate::domain::model::{Availability, Command, DeviceId, Direction, NodeId, StreamId};
 use crate::domain::view::{Section, Strip};
 use crate::domain::volume::Volume;
 
-pub const STRIP_W: f32 = 88.;
-/// Strip width minus frame padding, scribble border and padding.
-const SCRIBBLE_TEXT_W: f32 = STRIP_W - 10. - 2. - 2. - 6.;
+pub const CARD_RADIUS: f32 = 4.;
+pub const PLATE_RADIUS: f32 = 2.;
+pub const PLATE_PAD_X: f32 = 3.;
+/// The scribble strip's width inside its border and padding.
+pub const SCRIBBLE_TEXT_W: f32 = INNER_W - 2. * BORDER - 2. * PLATE_PAD_X;
+pub const TARGET_W: f32 = STRIP_W - 10. - 14.;
+pub const READOUT_RADIUS: f32 = 2.;
+pub const READOUT_PAD_Y: f32 = 2.;
+
+pub const TITLE: Lettering = Lettering::ui(10.).bold().leading(12.);
+pub const SUBTITLE: Lettering = Lettering::ui(9.).leading(12.);
+pub const SETUP_LABEL: Lettering = Lettering::ui(8.5).bold();
+pub const VERB: Lettering = Lettering::ui(7.5).bold();
+pub const TARGET: Lettering = Lettering::ui(9.5);
+pub const LEVEL: Lettering = Lettering::mono(11.).leading(13.);
+pub const PERCENT: Lettering = Lettering::mono(8.5).leading(10.);
 
 /// A stable number per node for element ids.
 fn key(node: NodeId) -> usize {
@@ -29,155 +46,300 @@ fn key(node: NodeId) -> usize {
     (index as usize) << 2 | kind << 1 | direction
 }
 
-/// A strip's place in its section: what its label carries when dragged, and what a drop lands on.
-#[derive(Debug, Clone)]
-struct Place {
-    section: Section,
-    key: String,
-    index: usize,
+/// The keys under the controls, which differ between devices and streams.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Keys {
+    Device {
+        setup_open: bool,
+        is_default: bool,
+    },
+    Stream {
+        verb: &'static str,
+        hint: &'static str,
+        target: String,
+        route_open: bool,
+    },
 }
 
-/// The label lifted off a strip while it is being dragged.
-#[derive(Debug, Clone)]
-struct Grip {
-    place: Place,
-    title: SharedString,
-    accent: Hsla,
+/// What a strip shows. The live strip and its lifted image are both drawn from it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Face {
+    pub node: NodeId,
+    pub section: Section,
+    pub key: String,
+    pub accent: Hsla,
+    /// The scribble strip's light, dimmed when the device's port is unplugged.
+    pub backlight: Hsla,
+    pub title: String,
+    /// Streams show their media title under the app name.
+    pub subtitle: Option<String>,
+    pub tooltip: String,
+    pub knob: Knob,
+    pub fader: Fader,
+    pub level: String,
+    pub percent: String,
+    pub muted: bool,
+    pub keys: Keys,
 }
 
-/// What follows the pointer during a drag: a see-through copy of the label.
-struct Ghost {
-    title: SharedString,
-    accent: Hsla,
-}
+impl Face {
+    pub fn of(console: &Console, strip: Strip) -> Face {
+        let node = strip.node();
+        let section = Section::of(node);
+        let accent = theme::accent(section);
+        let mut face = Face {
+            node,
+            section,
+            key: strip.key().to_owned(),
+            accent,
+            backlight: accent,
+            title: String::new(),
+            subtitle: None,
+            tooltip: String::new(),
+            knob: Knob {
+                node,
+                balance: None,
+                channels: 1,
+                accent,
+            },
+            fader: Fader {
+                node,
+                position: None,
+                peak: 0.,
+                muted: false,
+                accent,
+            },
+            level: String::new(),
+            percent: String::new(),
+            muted: false,
+            keys: Keys::Device {
+                setup_open: false,
+                is_default: false,
+            },
+        };
+        match strip {
+            Strip::Device(device) => {
+                let port = device
+                    .active_port
+                    .as_deref()
+                    .and_then(|active| device.ports.iter().find(|p| p.name == active));
+                let unplugged = port.is_some_and(|p| p.availability == Availability::Unplugged);
+                face.tooltip = match port {
+                    Some(p) if unplugged => {
+                        format!("{}\n{} (unplugged)", device.description, p.description)
+                    }
+                    Some(p) => format!("{}\n{}", device.description, p.description),
+                    None => device.description.clone(),
+                };
+                if unplugged {
+                    face.backlight = theme::darken(accent, 0.45);
+                }
+                face.title = format::short_name(&device.description);
+                face.muted = device.muted;
+                face.keys = Keys::Device {
+                    setup_open: console.menu == Some(Menu::Settings(device.id)),
+                    is_default: console.mixer.is_default(device.id),
+                };
+            }
+            Strip::Stream(stream) => {
+                let (verb, hint) = match stream.id.direction {
+                    Direction::Output => ("PLAYS ON", "Plays on"),
+                    Direction::Input => ("RECORDS FROM", "Records from"),
+                };
+                face.tooltip = if stream.title.is_empty() {
+                    stream.app_name.clone()
+                } else {
+                    format!("{}\n{}", stream.app_name, stream.title)
+                };
+                face.title = stream.app_name.clone();
+                face.subtitle = Some(stream.title.clone());
+                face.muted = stream.muted;
+                face.keys = Keys::Stream {
+                    verb,
+                    hint,
+                    target: stream
+                        .device
+                        .and_then(|d| console.mixer.devices.get(&d))
+                        .map(|d| format::short_name(&d.description))
+                        .unwrap_or_else(|| "—".into()),
+                    route_open: console.menu == Some(Menu::Route(stream.id)),
+                };
+            }
+        }
+        face.controls(console);
+        face
+    }
 
-impl Render for Ghost {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        plate(self.accent)
-            .when_some(theme::ui_font(), |plate, family| plate.font_family(family))
-            .w(px(STRIP_W - 10.))
-            .opacity(0.7)
-            .child(title(self.title.clone()).line_clamp(2).text_ellipsis())
+    fn controls(&mut self, console: &Console) {
+        let node = self.node;
+        let volume = console.mixer.volume(node);
+        let position = console.shown(node, Control::Fader);
+        let dragging = console
+            .drag
+            .is_some_and(|d| d.node == node && d.control == Control::Fader);
+        let level = match (dragging, position, volume) {
+            (true, Some(p), _) => Some(Volume::from_fader(p)),
+            (_, _, Some(v)) => Some(v.overall()),
+            _ => None,
+        };
+        let panning = console
+            .drag
+            .filter(|d| d.node == node && d.control == Control::Balance)
+            .map(|d| d.value);
+        self.knob.balance = volume
+            .filter(|v| v.has_balance())
+            .and(console.shown(node, Control::Balance));
+        self.knob.channels = volume.map_or(1, |v| v.channels().len());
+        self.fader.position = volume.and(position);
+        self.fader.peak = console.mixer.peaks.get(&node).copied().unwrap_or(0.);
+        self.fader.muted = self.muted;
+        (self.level, self.percent) = match (panning, level) {
+            (Some(balance), _) => (format::balance(balance), "BAL".into()),
+            (None, Some(v)) => (format!("{} dB", format::db(v)), format::percent(v)),
+            (None, None) => ("FIXED".into(), String::new()),
+        };
     }
 }
 
-/// `index` is where the strip's key first shows in its section; it decides where drops land.
+/// `index` is the strip's place in its section; strips slide from it while one is carried.
 pub fn render(
     console: &Console,
     strip: Strip,
     index: usize,
     cx: &mut Context<Console>,
 ) -> AnyElement {
-    let place = Place {
-        section: Section::of(strip.node()),
-        key: strip.key().to_owned(),
-        index,
-    };
-    match strip {
-        Strip::Device(d) => device(console, d, place, cx),
-        Strip::Stream(s) => stream(console, s, place, cx),
+    let face = Face::of(console, strip);
+    let shift = console.carry.shift(face.node, index);
+    if console
+        .carry
+        .carried()
+        .is_some_and(|grip| grip.node == face.node)
+    {
+        return socket(face.node).left(px(shift)).into_any_element();
     }
+    let body = match &face.keys {
+        Keys::Device { .. } => device(console, &face, index, cx),
+        Keys::Stream { .. } => stream(console, &face, index, cx),
+    };
+    body.left(px(shift)).into_any_element()
+}
+
+/// The empty bay a carried strip left behind.
+fn socket(node: NodeId) -> Stateful<Div> {
+    div()
+        .id(("socket", key(node)))
+        .relative()
+        .flex_none()
+        .w(px(STRIP_W))
+        .h_full()
+        .rounded(px(CARD_RADIUS))
+        .border_1()
+        .border_color(theme::darken(theme::panel_edge(), 0.35))
+        .bg(theme::lighten(theme::recess(), 0.02))
+        .shadow(vec![BoxShadow {
+            color: theme::shadow().opacity(0.85),
+            offset: point(px(0.), px(3.)),
+            blur_radius: px(10.),
+            spread_radius: px(1.),
+            inset: true,
+        }])
 }
 
 fn device(
     console: &Console,
-    device: &Device,
-    place: Place,
+    face: &Face,
+    index: usize,
     cx: &mut Context<Console>,
-) -> AnyElement {
-    let node = NodeId::Device(device.id);
-    let id = device.id;
-    let port = device
-        .active_port
-        .as_deref()
-        .and_then(|active| device.ports.iter().find(|p| p.name == active));
-    let unplugged = port.is_some_and(|p| p.availability == Availability::Unplugged);
-    let full = match port {
-        Some(p) if unplugged => format!("{}\n{} (unplugged)", device.description, p.description),
-        Some(p) => format!("{}\n{}", device.description, p.description),
-        None => device.description.clone(),
+) -> Stateful<Div> {
+    let Keys::Device {
+        setup_open,
+        is_default,
+    } = face.keys
+    else {
+        return frame(face);
     };
-    let accent = theme::accent(place.section);
-    let backlight = if unplugged {
-        theme::darken(accent, 0.45)
-    } else {
-        accent
+    let NodeId::Device(id) = face.node else {
+        return frame(face);
     };
-    let is_default = console.mixer.is_default(id);
-    let setup_open = console.menu == Some(Menu::Settings(id));
-    let setup = theme::backlit_button(("setup", key(node)), "SETUP", theme::text_dim(), setup_open)
-        .h(px(16.))
-        .text_size(px(8.5))
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(move |console, _, _, cx| {
-                console.toggle_menu(Menu::Settings(id), setup_open, cx)
-            }),
-        );
-    let setup = div().child(setup).when(setup_open, |d| {
-        d.child(menu::popover(
-            setup::render(console, device, cx),
-            Anchor::TopLeft,
-        ))
-    });
+    let setup = theme::backlit_button(
+        ("setup", key(face.node)),
+        "SETUP",
+        theme::text_dim(),
+        setup_open,
+    )
+    .h(px(SETUP_H))
+    .text_size(px(SETUP_LABEL.size))
+    .on_mouse_down(
+        MouseButton::Left,
+        cx.listener(move |console, _, _, cx| {
+            console.toggle_menu(Menu::Settings(id), setup_open, cx)
+        }),
+    );
+    let device = console.mixer.devices.get(&id);
+    let setup =
+        div()
+            .h(px(SETUP_H))
+            .child(setup)
+            .when_some(device.filter(|_| setup_open), |d, device| {
+                d.child(menu::popover(
+                    setup::render(console, device, cx),
+                    Anchor::TopLeft,
+                ))
+            });
     let default = theme::backlit_button(
-        ("default", key(node)),
+        ("default", key(face.node)),
         "DEFAULT",
         theme::default(),
         is_default,
     )
+    .h(px(KEY_H))
     .on_click(cx.listener(move |console, _, _, cx| {
-        console.send(Some(crate::domain::model::Command::SetDefault(id)));
+        console.send(Some(Command::SetDefault(id)));
         cx.notify();
     }));
-    let grip = Grip {
-        place: place.clone(),
-        title: format::short_name(&device.description).into(),
-        accent: backlight,
-    };
-    frame(node, place, accent, cx)
-        .child(scribble(node, grip, None, full))
+    frame(face)
+        .child(scribble(face, index, cx))
         .child(setup)
-        .child(controls(console, node, accent, device.muted, cx))
+        .child(controls(face, cx))
         .child(default)
-        .into_any_element()
 }
 
 fn stream(
     console: &Console,
-    stream: &Stream,
-    place: Place,
+    face: &Face,
+    index: usize,
     cx: &mut Context<Console>,
-) -> AnyElement {
-    let node = NodeId::Stream(stream.id);
-    let id = stream.id;
-    let accent = theme::accent(place.section);
-    let target = stream
-        .device
-        .and_then(|d| console.mixer.devices.get(&d))
-        .map(|d| format::short_name(&d.description))
-        .unwrap_or_else(|| "—".into());
-    let route_open = console.menu == Some(Menu::Route(id));
-    let (verb, hint) = match id.direction {
-        Direction::Output => ("PLAYS ON", "Plays on"),
-        Direction::Input => ("RECORDS FROM", "Records from"),
+) -> Stateful<Div> {
+    let Keys::Stream {
+        verb,
+        hint,
+        ref target,
+        route_open,
+    } = face.keys
+    else {
+        return frame(face);
+    };
+    let NodeId::Stream(id) = face.node else {
+        return frame(face);
     };
     let name = div()
-        .w(px(STRIP_W - 10. - 14.))
+        .w(px(TARGET_W))
         .truncate()
-        .text_size(px(9.5))
-        .font_weight(gpui::FontWeight::NORMAL)
+        .text_size(px(TARGET.size))
+        .line_height(px(TARGET.line_height()))
+        .font_weight(TARGET.weight())
         .child(target.clone());
     let route = theme::backlit_button(
-        ("route", key(node)),
+        ("route", key(face.node)),
         format!("{verb} ▾"),
-        accent,
+        face.accent,
         route_open,
     )
-    .h(px(30.))
+    .h(px(ROUTE_H))
     .flex_col()
     .items_start()
-    .text_size(px(7.5))
+    .text_size(px(VERB.size))
+    .line_height(px(VERB.line_height()))
     .child(name)
     .when(!route_open, |b| {
         b.tooltip(tooltip::text(format!("{hint} {target}")))
@@ -186,254 +348,141 @@ fn stream(
         MouseButton::Left,
         cx.listener(move |console, _, _, cx| console.toggle_menu(Menu::Route(id), route_open, cx)),
     );
-    let menu = route_open.then(|| {
+    let stream = console.mixer.streams.get(&id).filter(|_| route_open);
+    let menu = stream.map(|stream| {
         div().absolute().left_0().top_0().child(menu::popover(
             route::render(console, stream, cx),
             Anchor::BottomLeft,
         ))
     });
-    let route = div().relative().child(route).children(menu);
-    let full = if stream.title.is_empty() {
-        stream.app_name.clone()
-    } else {
-        format!("{}\n{}", stream.app_name, stream.title)
-    };
-    let grip = Grip {
-        place: place.clone(),
-        title: stream.app_name.clone().into(),
-        accent,
-    };
-    frame(node, place, accent, cx)
-        .child(scribble(node, grip, Some(stream.title.clone()), full))
-        .child(controls(console, node, accent, stream.muted, cx))
+    let route = div().relative().h(px(ROUTE_H)).child(route).children(menu);
+    frame(face)
+        .child(scribble(face, index, cx))
+        .child(controls(face, cx))
         .child(route)
-        .into_any_element()
 }
 
-/// Which side of a strip a dropped label lands on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Side {
-    Before,
-    After,
-}
-
-/// `None` when dropping `dragged` on `target` changes nothing.
-fn landing(dragged: &Place, target: &Place) -> Option<Side> {
-    if dragged.section != target.section || dragged.key == target.key {
-        return None;
-    }
-    Some(if dragged.index < target.index {
-        Side::After
-    } else {
-        Side::Before
-    })
-}
-
-/// The strip body; it takes drops of labels from its own section and marks where they land.
-fn frame(node: NodeId, target: Place, accent: Hsla, cx: &mut Context<Console>) -> Stateful<Div> {
-    let section = target.section;
-    let hovered = target.clone();
+/// The strip body.
+fn frame(face: &Face) -> Stateful<Div> {
+    let card = theme::card_face();
     div()
-        .id(("strip", key(node)))
-        .can_drop(move |value, _, _| {
-            value
-                .downcast_ref::<Grip>()
-                .is_some_and(|grip| grip.place.section == section)
-        })
-        .drag_over::<Grip>(
-            move |style, grip, _, _| match landing(&grip.place, &hovered) {
-                Some(Side::Before) => style.border_color(accent).border_l_3(),
-                Some(Side::After) => style.border_color(accent).border_r_3(),
-                None => style,
-            },
-        )
-        .on_drop(cx.listener(move |console, grip: &Grip, _, cx| {
-            if landing(&grip.place, &target).is_some() {
-                console.reorder(section, &grip.place.key, &target.key, cx);
-            }
-        }))
+        .id(("strip", key(face.node)))
+        .relative()
         .flex()
         .flex_col()
         .flex_none()
         .w(px(STRIP_W))
         .h_full()
-        .gap(px(5.))
-        .p(px(5.))
-        .rounded(px(4.))
+        .gap(px(GAP))
+        .p(px(PAD))
+        .rounded(px(CARD_RADIUS))
         .border_1()
-        .border_color(theme::panel_edge())
-        .bg(linear_gradient(
-            180.,
-            linear_color_stop(theme::lighten(theme::panel(), 0.03), 0.),
-            linear_color_stop(theme::panel(), 1.),
-        ))
+        .border_color(card.border)
+        .bg(card.background())
 }
 
 /// A backlit LCD label: devices get up to two lines, streams app name over media title.
-/// It is also the grip for dragging the strip to another place in its section.
-fn scribble(
-    node: NodeId,
-    grip: Grip,
-    subtitle: Option<String>,
-    full: impl Into<SharedString>,
-) -> impl IntoElement {
-    let ink = ink_on(grip.accent);
-    let title = title(grip.title.clone());
-    let body = match subtitle {
+/// Pressing it picks the strip up to move it within its section.
+fn scribble(face: &Face, index: usize, cx: &mut Context<Console>) -> impl IntoElement {
+    let plate = theme::plate_face(face.backlight);
+    let title = title(face.title.clone());
+    let body = match &face.subtitle {
         Some(subtitle) => div().child(title.truncate()).child(
             div()
                 .w(px(SCRIBBLE_TEXT_W))
-                .text_size(px(9.))
-                .line_height(px(12.))
+                .text_size(px(SUBTITLE.size))
+                .line_height(px(SUBTITLE.line_height()))
+                .font_weight(SUBTITLE.weight())
                 .text_center()
                 .truncate()
-                .text_color(ink.opacity(0.7))
-                .child(subtitle),
+                .text_color(plate.ink.opacity(0.7))
+                .child(subtitle.clone()),
         ),
         None => title.line_clamp(2).text_ellipsis(),
     };
-    plate(grip.accent)
-        .id(("scribble", key(node)))
-        .tooltip(tooltip::text(full))
-        .cursor(CursorStyle::OpenHand)
-        .on_drag(grip, |grip, _, window, cx| {
-            // The drag inherits the label's open hand; it only exists once this returns.
-            window.defer(cx, |window, cx| {
-                cx.set_active_drag_cursor_style(CursorStyle::ClosedHand, window);
-            });
-            cx.new(|_| Ghost {
-                title: grip.title.clone(),
-                accent: grip.accent,
-            })
-        })
-        .child(body)
-}
-
-/// The lit face of a scribble strip.
-fn plate(accent: Hsla) -> Div {
+    let node = face.node;
+    let section = face.section;
+    let strip_key = face.key.clone();
     div()
+        .id(("scribble", key(node)))
         .flex()
         .flex_col()
         .justify_center()
-        .h(px(32.))
-        .px(px(3.))
-        .rounded(px(2.))
+        .h(px(SCRIBBLE_H))
+        .px(px(PLATE_PAD_X))
+        .rounded(px(PLATE_RADIUS))
         .border_1()
-        .border_color(theme::darken(accent, 0.5))
-        .bg(linear_gradient(
-            180.,
-            linear_color_stop(accent, 0.),
-            linear_color_stop(theme::darken(accent, 0.18), 1.),
-        ))
-        .text_color(ink_on(accent))
+        .border_color(plate.border)
+        .bg(plate.background())
+        .text_color(plate.ink)
+        .tooltip(tooltip::text(face.tooltip.clone()))
+        .cursor(CursorStyle::OpenHand)
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |console, event: &MouseDownEvent, _, cx| {
+                console.press(node, section, &strip_key, index, event.position, cx);
+            }),
+        )
+        .child(body)
 }
 
-fn ink_on(accent: Hsla) -> Hsla {
-    theme::legible_on(accent, theme::text(), theme::ink())
-}
-
-fn title(text: SharedString) -> Div {
+fn title(text: String) -> Div {
     div()
         .w(px(SCRIBBLE_TEXT_W))
-        .text_size(px(10.))
-        .line_height(px(12.))
-        .font_weight(gpui::FontWeight::BOLD)
+        .text_size(px(TITLE.size))
+        .line_height(px(TITLE.line_height()))
+        .font_weight(TITLE.weight())
         .text_center()
         .overflow_hidden()
         .child(text)
 }
 
-fn controls(
-    console: &Console,
-    node: NodeId,
-    accent: Hsla,
-    muted: bool,
-    cx: &mut Context<Console>,
-) -> impl IntoElement {
-    let entity: Entity<Console> = cx.entity();
-    let volume = console.mixer.volume(node);
-    let balance = volume
-        .filter(|v| v.has_balance())
-        .and(console.shown(node, Control::Balance));
-    let position = console.shown(node, Control::Fader);
-    let dragging = console
-        .drag
-        .is_some_and(|d| d.node == node && d.control == Control::Fader);
-    let level = match (dragging, position, volume) {
-        (true, Some(p), _) => Some(Volume::from_fader(p)),
-        (_, _, Some(v)) => Some(v.overall()),
-        _ => None,
-    };
-    let panning = console
-        .drag
-        .filter(|d| d.node == node && d.control == Control::Balance)
-        .map(|d| d.value);
-    let peak = console.mixer.peaks.get(&node).copied().unwrap_or(0.);
-    let knob_row = knob::render(
-        Knob {
-            node,
-            balance,
-            channels: volume.map_or(1, |v| v.channels().len()),
-            accent,
-        },
-        entity.clone(),
-    );
-    let mute = theme::backlit_button(("mute", key(node)), "MUTE", theme::mute(), muted).on_click(
-        cx.listener(move |console, _, _, cx| {
+fn controls(face: &Face, cx: &mut Context<Console>) -> impl IntoElement {
+    let entity = cx.entity();
+    let node = face.node;
+    let mute = theme::backlit_button(("mute", key(node)), "MUTE", theme::mute(), face.muted)
+        .h(px(KEY_H))
+        .on_click(cx.listener(move |console, _, _, cx| {
             console.send(console.mixer.toggle_mute(node));
             cx.notify();
-        }),
-    );
+        }));
     div()
         .flex()
         .flex_col()
         .flex_1()
         .min_h_0()
-        .gap(px(5.))
-        .child(knob_row)
-        .child(fader::render(
-            Fader {
-                node,
-                position: volume.and(position),
-                peak,
-                muted,
-                accent,
-            },
-            entity,
-        ))
-        .child(readout(level, panning))
+        .gap(px(GAP))
+        .child(knob::render(face.knob, entity.clone()))
+        .child(fader::render(face.fader, entity))
+        .child(readout(&face.level, &face.percent))
         .child(mute)
 }
 
 /// Shows the fader level, or the balance while the knob is held.
-fn readout(level: Option<Volume>, panning: Option<f32>) -> impl IntoElement {
-    let (db, percent) = match (panning, level) {
-        (Some(balance), _) => (format::balance(balance), "BAL".into()),
-        (None, Some(v)) => (format!("{} dB", format::db(v)), format::percent(v)),
-        (None, None) => ("FIXED".into(), String::new()),
-    };
+fn readout(level: &str, percent: &str) -> impl IntoElement {
     div()
         .flex()
         .flex_col()
         .items_center()
-        .py(px(2.))
-        .rounded(px(2.))
+        .h(px(READOUT_H))
+        .py(px(READOUT_PAD_Y))
+        .rounded(px(READOUT_RADIUS))
         .border_1()
         .border_color(theme::shadow())
         .bg(theme::recess())
         .font_family(theme::mono_font())
         .child(
             div()
-                .text_size(px(11.))
-                .line_height(px(13.))
+                .text_size(px(LEVEL.size))
+                .line_height(px(LEVEL.line_height()))
                 .text_color(theme::lcd())
-                .child(db),
+                .child(level.to_owned()),
         )
         .child(
             div()
-                .text_size(px(8.5))
-                .line_height(px(10.))
+                .text_size(px(PERCENT.size))
+                .line_height(px(PERCENT.line_height()))
                 .text_color(theme::lcd().opacity(0.5))
-                .child(percent),
+                .child(percent.to_owned()),
         )
 }
