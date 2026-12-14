@@ -1,0 +1,10 @@
+audio-volume-change.wav
+
+Title: audio-volume-change
+Author: Lucas McCallister
+Source: http://www.freesound.org/samplesViewSingle.php?id=67091
+License: CC-BY-SA (relicensed with permission from author)
+
+Taken from the freedesktop sound theme 0.8
+(stereo/audio-volume-change.oga).
+allmix ships it decoded to 16-bit PCM WAV by extract-feedback-sound.sh.
