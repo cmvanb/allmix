@@ -19,7 +19,7 @@ use crate::domain::model::Sound;
 /// run into each other.
 const MIN_INTERVAL: Duration = Duration::from_millis(150);
 /// Sample cache name of the built-in sound.
-const BUILTIN_NAME: &str = "allmix-volume-change";
+const BUILTIN_NAME: &str = "darkfader-volume-change";
 /// freedesktop's `audio-volume-change`, decoded by `assets/extract-feedback-sound.sh`.
 const BUILTIN_WAV: &[u8] = include_bytes!("../../../assets/audio-volume-change.wav");
 /// ffmpeg writes the canonical 44-byte header; a test checks it against `builtin_spec()`.
@@ -128,7 +128,7 @@ impl Feedback {
             BuiltinUpload::Cached | BuiltinUpload::Failed => return,
         };
         if matches!(next, BuiltinUpload::Failed) {
-            eprintln!("allmix: cannot upload the built-in feedback sound");
+            eprintln!("darkfader: cannot upload the built-in feedback sound");
         }
         self.builtin = next;
     }

@@ -594,7 +594,7 @@ pub fn open(
     let bounds = Bounds::centered(None, size(px(960.), px(600.)), cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
-        app_id: Some("allmix".into()),
+        app_id: Some("darkfader".into()),
         window_min_size: Some(size(px(320.), px(360.))),
         ..Default::default()
     };

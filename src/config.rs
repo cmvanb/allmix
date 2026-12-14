@@ -139,7 +139,7 @@ fn path_from(xdg_config_home: Option<OsString>, home: Option<OsString>) -> Optio
         Some(dir) => PathBuf::from(dir),
         None => PathBuf::from(home?).join(".config"),
     };
-    Some(base.join("allmix").join("config.toml"))
+    Some(base.join("darkfader").join("config.toml"))
 }
 
 /// Follows the config file by polling its metadata, so it sees creation, deletion, and
@@ -239,7 +239,7 @@ pub fn parse(text: &str) -> Config {
 }
 
 fn warn(message: std::fmt::Arguments) {
-    eprintln!("allmix: config: {message}");
+    eprintln!("darkfader: config: {message}");
 }
 
 /// One `[section]` of the file; lookups log and skip values of the wrong shape.
@@ -400,13 +400,13 @@ mod tests {
     fn path_prefers_xdg_config_home() {
         assert_eq!(
             path_from(Some("/xdg".into()), Some("/home/u".into())),
-            Some(PathBuf::from("/xdg/allmix/config.toml"))
+            Some(PathBuf::from("/xdg/darkfader/config.toml"))
         );
     }
 
     #[test]
     fn path_falls_back_to_home_config() {
-        let expected = Some(PathBuf::from("/home/u/.config/allmix/config.toml"));
+        let expected = Some(PathBuf::from("/home/u/.config/darkfader/config.toml"));
         assert_eq!(path_from(None, Some("/home/u".into())), expected);
         assert_eq!(path_from(Some("".into()), Some("/home/u".into())), expected);
         assert_eq!(path_from(None, None), None);
@@ -420,7 +420,7 @@ mod tests {
     }
 
     fn scratch_dir(name: &str) -> io::Result<PathBuf> {
-        let dir = env::temp_dir().join(format!("allmix-test-{}-{name}", std::process::id()));
+        let dir = env::temp_dir().join(format!("darkfader-test-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir)?;
         Ok(dir)

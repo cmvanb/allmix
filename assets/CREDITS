@@ -7,4 +7,4 @@ License: CC-BY-SA (relicensed with permission from author)
 
 Taken from the freedesktop sound theme 0.8
 (stereo/audio-volume-change.oga).
-allmix ships it decoded to 16-bit PCM WAV by extract-feedback-sound.sh.
+darkfader ships it decoded to 16-bit PCM WAV by extract-feedback-sound.sh.

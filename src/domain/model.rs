@@ -214,7 +214,7 @@ pub enum Command {
 /// A volume-change feedback sound.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Sound {
-    /// The sound bundled with allmix.
+    /// The sound bundled with darkfader.
     Builtin,
     /// A named sample from the server's sample cache.
     Event(String),

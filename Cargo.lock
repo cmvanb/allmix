@@ -137,21 +137,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "allmix"
-version = "0.1.0"
-dependencies = [
- "async-channel",
- "gpui",
- "gpui_platform",
- "image",
- "libpulse-binding",
- "libpulse-sys",
- "resvg",
- "serde",
- "toml 1.2.3+spec-1.1.0",
-]
-
-[[package]]
 name = "allocator-api2"
 version = "0.2.22"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -962,6 +947,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "46e5308b8efe0682b61acf9a49226e64aadfad52dfe9d6e21566550b0bc3ae13"
 dependencies = [
  "cmov",
+]
+
+[[package]]
+name = "darkfader"
+version = "0.1.0"
+dependencies = [
+ "async-channel",
+ "gpui",
+ "gpui_platform",
+ "image",
+ "libpulse-binding",
+ "libpulse-sys",
+ "resvg",
+ "serde",
+ "toml 1.2.3+spec-1.1.0",
 ]
 
 [[package]]

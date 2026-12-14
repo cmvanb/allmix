@@ -1,4 +1,4 @@
-//! Keeps the strip order between runs in `$XDG_STATE_HOME/allmix/order.toml`.
+//! Keeps the strip order between runs in `$XDG_STATE_HOME/darkfader/order.toml`.
 
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -99,7 +99,7 @@ fn parse(text: &str) -> Order {
 }
 
 fn warn(message: std::fmt::Arguments) {
-    eprintln!("allmix: order: {message}");
+    eprintln!("darkfader: order: {message}");
 }
 
 fn path_from(xdg_state_home: Option<OsString>, home: Option<OsString>) -> Option<PathBuf> {
@@ -107,7 +107,7 @@ fn path_from(xdg_state_home: Option<OsString>, home: Option<OsString>) -> Option
         Some(dir) => PathBuf::from(dir),
         None => PathBuf::from(home?).join(".local").join("state"),
     };
-    Some(base.join("allmix").join("order.toml"))
+    Some(base.join("darkfader").join("order.toml"))
 }
 
 #[cfg(test)]
@@ -118,20 +118,20 @@ mod tests {
     fn path_prefers_xdg_state_home() {
         assert_eq!(
             path_from(Some("/xdg".into()), Some("/home/u".into())),
-            Some(PathBuf::from("/xdg/allmix/order.toml"))
+            Some(PathBuf::from("/xdg/darkfader/order.toml"))
         );
     }
 
     #[test]
     fn path_falls_back_to_home_local_state() {
-        let expected = Some(PathBuf::from("/home/u/.local/state/allmix/order.toml"));
+        let expected = Some(PathBuf::from("/home/u/.local/state/darkfader/order.toml"));
         assert_eq!(path_from(None, Some("/home/u".into())), expected);
         assert_eq!(path_from(Some("".into()), Some("/home/u".into())), expected);
         assert_eq!(path_from(None, None), None);
     }
 
     fn scratch_dir(name: &str) -> io::Result<PathBuf> {
-        let dir = env::temp_dir().join(format!("allmix-test-{}-{name}", std::process::id()));
+        let dir = env::temp_dir().join(format!("darkfader-test-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir)?;
         Ok(dir)
@@ -140,7 +140,7 @@ mod tests {
     #[test]
     fn order_round_trips_through_the_file() -> io::Result<()> {
         let dir = scratch_dir("order-round-trip")?;
-        let store = Store::at(dir.join("allmix").join("order.toml"));
+        let store = Store::at(dir.join("darkfader").join("order.toml"));
         let mut order = Order::default();
         order.move_onto(Section::Outputs, &["hdmi", "speakers"], "speakers", "hdmi");
         order.move_onto(Section::Recording, &["OBS", "Discord"], "OBS", "Discord");

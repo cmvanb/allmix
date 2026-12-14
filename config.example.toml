@@ -1,8 +1,8 @@
-# allmix configuration
+# darkfader configuration
 #
-# Location: $XDG_CONFIG_HOME/allmix/config.toml (default ~/.config/allmix/config.toml)
+# Location: $XDG_CONFIG_HOME/darkfader/config.toml (default ~/.config/darkfader/config.toml)
 # Every key is optional. The values below are the built-in defaults.
-# allmix reloads this file when it changes.
+# darkfader reloads this file when it changes.
 
 [font]
 # UI text. Empty uses the system UI font.

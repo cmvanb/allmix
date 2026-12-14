@@ -163,14 +163,14 @@ pub fn execute(
         } => drop(i.set_port_latency_offset(&card, &port, offset_us, None)),
         Request::SinkFormats(sink, encodings) => {
             let saved = thread::Builder::new()
-                .name("allmix-formats".into())
+                .name("darkfader-formats".into())
                 .spawn(move || {
                     if let Err(e) = formats::save_sink_formats(sink, &encodings) {
-                        eprintln!("allmix: saving formats of sink {sink} failed: {e:?}");
+                        eprintln!("darkfader: saving formats of sink {sink} failed: {e:?}");
                     }
                 });
             if let Err(e) = saved {
-                eprintln!("allmix: cannot save sink formats: {e}");
+                eprintln!("darkfader: cannot save sink formats: {e}");
             }
         }
         Request::PlayFeedback { sink, sound } => feedback.play(context, &sink, &sound),

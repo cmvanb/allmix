@@ -63,7 +63,7 @@ fn wait_for<T>(
         match events.try_recv() {
             Ok(event) => {
                 if let Event::StreamChanged(stream) = &event {
-                    assert_ne!(stream.app_name, "allmix", "own meter stream shown");
+                    assert_ne!(stream.app_name, "darkfader", "own meter stream shown");
                 }
                 if let Some(found) = pick(&event) {
                     return found;
@@ -88,7 +88,7 @@ fn changed(name: &str) -> impl FnMut(&Event) -> Option<Device> + '_ {
 #[ignore = "needs a running PulseAudio or pipewire-pulse server"]
 fn null_sink_follows_volume_and_mute_commands() {
     let default_sink = pactl(&["get-default-sink"]);
-    let name = format!("allmix_test_{}", std::process::id());
+    let name = format!("darkfader_test_{}", std::process::id());
     let (backend, events) = crate::backend::spawn();
     wait_for(&events, "Connected", |e| {
         (*e == Event::Connected).then_some(())
@@ -132,7 +132,7 @@ fn feedback_is_heard(sound: Sound, suffix: &str) {
     const SETTLE: Duration = Duration::from_millis(500);
 
     let default_sink = pactl(&["get-default-sink"]);
-    let name = format!("allmix_test_{}_{suffix}", std::process::id());
+    let name = format!("darkfader_test_{}_{suffix}", std::process::id());
     let (backend, events) = crate::backend::spawn();
     wait_for(&events, "Connected", |e| {
         (*e == Event::Connected).then_some(())
@@ -192,7 +192,7 @@ fn feedback_plays_the_cached_event_sound() {
 #[test]
 #[ignore = "needs a running PulseAudio or pipewire-pulse server"]
 fn feedback_falls_back_to_the_builtin_sound_for_unknown_sounds() {
-    feedback_is_heard(Sound::Event("allmix-no-such-sound".into()), "fallback");
+    feedback_is_heard(Sound::Event("darkfader-no-such-sound".into()), "fallback");
 }
 
 #[test]
@@ -208,7 +208,7 @@ fn device_meter_falls_silent_after_feedback_ends() {
     const SETTLE: Duration = Duration::from_secs(2);
 
     let default_sink = pactl(&["get-default-sink"]);
-    let name = format!("allmix_test_{}_silence", std::process::id());
+    let name = format!("darkfader_test_{}_silence", std::process::id());
     let (backend, events) = crate::backend::spawn();
     wait_for(&events, "Connected", |e| {
         (*e == Event::Connected).then_some(())

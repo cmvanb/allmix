@@ -1,11 +1,11 @@
-# allmix
+# darkfader
 
 A volume mixer for PipeWire and PulseAudio, laid out like a digital mixing
 console.
 It covers what pavucontrol does, with vertical faders in narrow channel
 strips instead of full-width sliders.
 
-![allmix Outputs tab](docs/outputs.png)
+![darkfader Outputs tab](docs/outputs.png)
 
 ## Requirements
 
@@ -30,8 +30,8 @@ cargo run --release -- --demo
 ## Install on Arch Linux
 
 `packaging/arch/PKGBUILD` builds the committed `HEAD` of this checkout as
-`allmix-git`.
-It installs the `allmix` binary and a desktop entry.
+`darkfader-git`.
+It installs the `darkfader` binary and a desktop entry.
 
 ```sh
 cd packaging/arch
@@ -70,15 +70,15 @@ the stream to another device.
 | Drag a strip's label | Pick the strip up and move it within its section |
 | Hold the middle button and move | Scroll the mixer sideways |
 
-allmix saves the strip order in `$XDG_STATE_HOME/allmix/order.toml`, which
-defaults to `~/.local/state/allmix/order.toml`.
+darkfader saves the strip order in `$XDG_STATE_HOME/darkfader/order.toml`, which
+defaults to `~/.local/state/darkfader/order.toml`.
 Devices keep their place by sink or source name, applications by app name.
 The demo does not read or write this file.
 
-When you change an output device's volume, allmix plays a short sound on
+When you change an output device's volume, darkfader plays a short sound on
 that device at its new volume.
 The sound is the freedesktop volume-change sound that pavucontrol plays,
-bundled with allmix.
+bundled with darkfader.
 The sound repeats while you drag a fader, and plays on each wheel notch and
 on double-click.
 Set `enabled = false` under `[feedback]` to turn it off.
@@ -89,9 +89,9 @@ of the sound.
 
 ## Configure it
 
-allmix reads `$XDG_CONFIG_HOME/allmix/config.toml`, which defaults to
-`~/.config/allmix/config.toml`.
-Every key is optional, and allmix reloads the file when it changes.
+darkfader reads `$XDG_CONFIG_HOME/darkfader/config.toml`, which defaults to
+`~/.config/darkfader/config.toml`.
+Every key is optional, and darkfader reloads the file when it changes.
 [`config.example.toml`](config.example.toml) lists every key with its
 default value.
 

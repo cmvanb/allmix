@@ -27,7 +27,7 @@ pub fn stream_kind(client: Option<u32>) -> StreamKind {
 /// Streams opened by volume controls, such as peak meters, which no mixer shows.
 pub fn is_mixer_stream(props: &Proplist) -> bool {
     const MIXERS: [&str; 4] = [
-        "allmix",
+        "darkfader",
         "org.PulseAudio.pavucontrol",
         "org.gnome.VolumeControl",
         "org.kde.kmixd",
@@ -100,7 +100,7 @@ mod tests {
     #[test]
     fn streams_of_volume_controls_are_hidden() {
         for id in [
-            "allmix",
+            "darkfader",
             "org.PulseAudio.pavucontrol",
             "org.gnome.VolumeControl",
             "org.kde.kmixd",

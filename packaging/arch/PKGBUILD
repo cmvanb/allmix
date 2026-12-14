@@ -1,21 +1,21 @@
 # Builds the committed HEAD of the checkout that contains this file.
 
-pkgname=allmix-git
-pkgver=0.1.0.r81.g44f9a88
+pkgname=darkfader-git
+pkgver=0.1.0.r82.g7ba51be
 pkgrel=1
 pkgdesc='Volume mixer for PipeWire and PulseAudio, laid out like a digital mixing console'
 arch=('x86_64')
 license=('GPL-3.0-or-later')
 depends=('fontconfig' 'glibc' 'libgcc' 'libpulse' 'libxkbcommon' 'vulkan-icd-loader' 'wayland')
 makedepends=('cargo' 'git')
-provides=('allmix')
-conflicts=('allmix')
+provides=('darkfader')
+conflicts=('darkfader' 'allmix-git')
 options=('!lto' '!debug')
-source=("allmix::git+file://$(realpath "$startdir/../..")")
+source=("darkfader::git+file://$(realpath "$startdir/../..")")
 sha256sums=('SKIP')
 
 pkgver() {
-	cd allmix
+	cd darkfader
 	printf '%s.r%s.g%s' \
 		"$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)" \
 		"$(git rev-list --count HEAD)" \
@@ -23,31 +23,31 @@ pkgver() {
 }
 
 prepare() {
-	cd allmix
+	cd darkfader
 	export RUSTUP_TOOLCHAIN="$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)"
 	cargo fetch --locked --target "$(rustc -vV | sed -n 's/^host: //p')"
 }
 
 build() {
-	cd allmix
+	cd darkfader
 	export RUSTUP_TOOLCHAIN="$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)"
 	export CARGO_TARGET_DIR=target
 	cargo build --frozen --release
 }
 
 check() {
-	cd allmix
+	cd darkfader
 	export RUSTUP_TOOLCHAIN="$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)"
 	export CARGO_TARGET_DIR=target
 	cargo test --frozen --release
 }
 
 package() {
-	cd allmix
-	install -Dm755 target/release/allmix "$pkgdir/usr/bin/allmix"
-	install -Dm644 allmix.desktop "$pkgdir/usr/share/applications/allmix.desktop"
-	install -Dm644 assets/allmix.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/allmix.svg"
-	install -Dm644 config.example.toml "$pkgdir/usr/share/doc/allmix/config.example.toml"
-	install -Dm644 README.md "$pkgdir/usr/share/doc/allmix/README.md"
-	install -Dm644 assets/CREDITS "$pkgdir/usr/share/licenses/allmix/CREDITS"
+	cd darkfader
+	install -Dm755 target/release/darkfader "$pkgdir/usr/bin/darkfader"
+	install -Dm644 darkfader.desktop "$pkgdir/usr/share/applications/darkfader.desktop"
+	install -Dm644 assets/darkfader.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/darkfader.svg"
+	install -Dm644 config.example.toml "$pkgdir/usr/share/doc/darkfader/config.example.toml"
+	install -Dm644 README.md "$pkgdir/usr/share/doc/darkfader/README.md"
+	install -Dm644 assets/CREDITS "$pkgdir/usr/share/licenses/darkfader/CREDITS"
 }

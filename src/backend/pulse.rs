@@ -40,23 +40,23 @@ type Timer = TimeEvent<<Mainloop as libpulse_binding::mainloop::api::Mainloop>::
 pub fn spawn(commands: async_channel::Receiver<Command>) -> async_channel::Receiver<Event> {
     let (events, event_rx) = async_channel::unbounded();
     let spawned = thread::Builder::new()
-        .name("allmix-pulse".into())
+        .name("darkfader-pulse".into())
         .spawn(move || run(commands, events));
     if let Err(e) = spawned {
-        eprintln!("allmix: cannot start the pulse backend: {e}");
+        eprintln!("darkfader: cannot start the pulse backend: {e}");
     }
     event_rx
 }
 
 fn run(commands: async_channel::Receiver<Command>, events: async_channel::Sender<Event>) {
     let Some(mut mainloop) = Mainloop::new() else {
-        eprintln!("allmix: cannot create a pulse mainloop");
+        eprintln!("darkfader: cannot create a pulse mainloop");
         return;
     };
     let queue = match CommandQueue::forward(commands) {
         Ok(queue) => Rc::new(RefCell::new(queue)),
         Err(e) => {
-            eprintln!("allmix: cannot create the command pipe: {e}");
+            eprintln!("darkfader: cannot create the command pipe: {e}");
             return;
         }
     };
@@ -76,7 +76,7 @@ fn run(commands: async_channel::Receiver<Command>, events: async_channel::Sender
         )
     };
     if wake.is_none() {
-        eprintln!("allmix: cannot watch the command pipe");
+        eprintln!("darkfader: cannot watch the command pipe");
         return;
     }
 
@@ -128,7 +128,7 @@ fn schedule_retry(mainloop: &mut Mainloop, due: &Rc<Cell<bool>>) -> Option<Timer
         Box::new(move |_| due.set(true)),
     );
     if timer.is_none() {
-        eprintln!("allmix: cannot schedule a pulse reconnect");
+        eprintln!("darkfader: cannot schedule a pulse reconnect");
     }
     timer
 }

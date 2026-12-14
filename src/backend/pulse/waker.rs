@@ -17,7 +17,7 @@ impl CommandQueue {
         let (wake, mut writer) = io::pipe()?;
         let (tx, queue) = mpsc::channel();
         thread::Builder::new()
-            .name("allmix-commands".into())
+            .name("darkfader-commands".into())
             .spawn(move || {
                 while let Ok(command) = commands.recv_blocking() {
                     if tx.send(command).is_err() || writer.write_all(&[0]).is_err() {

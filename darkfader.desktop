@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=allmix
+Name=darkfader
 GenericName=Volume Control
 Comment=Adjust the volume of devices and applications
-Exec=allmix
-Icon=allmix
+Exec=darkfader
+Icon=darkfader
 Terminal=false
 Categories=AudioVideo;Audio;Mixer;
 Keywords=pipewire;pulseaudio;volume;mixer;sound;
-StartupWMClass=allmix
+StartupWMClass=darkfader

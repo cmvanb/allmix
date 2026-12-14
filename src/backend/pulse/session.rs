@@ -12,7 +12,7 @@ use super::meters::Meters;
 use super::state::{Link, SharedRef};
 use crate::domain::model::Command;
 
-pub const APP_ID: &str = "allmix";
+pub const APP_ID: &str = "darkfader";
 
 pub struct Session {
     context: Context,

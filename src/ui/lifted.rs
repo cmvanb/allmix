@@ -800,7 +800,7 @@ mod tests {
     use crate::ui::knob::Knob;
     use crate::ui::paint;
 
-    const OUT: &str = "/tmp/opencode/allmix-lift/twin";
+    const OUT: &str = "/tmp/opencode/darkfader-lift/twin";
 
     /// Ascent and descent the way swash reads them: typographic when the font asks, else hhea.
     fn sfnt_metrics(data: &[u8]) -> Option<Metrics> {
@@ -1110,7 +1110,7 @@ mod tests {
 
     /// Writes the twin of demo strips next to each other for comparing with docs/outputs.png.
     #[test]
-    #[ignore = "writes PNGs to /tmp/opencode/allmix-lift/twin for a visual check"]
+    #[ignore = "writes PNGs to /tmp/opencode/darkfader-lift/twin for a visual check"]
     fn render_twins() {
         if let Err(err) = std::fs::create_dir_all(OUT) {
             panic!("{OUT}: {err}");
