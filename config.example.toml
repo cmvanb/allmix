@@ -51,5 +51,7 @@ knob = "#3c3f44"
 [feedback]
 # Play a sound on an output device when its fader moves.
 enabled = true
-# Sound-theme event name, played from the server's sample cache.
-sound = "audio-volume-change"
+# Empty plays the built-in sound, the freedesktop volume-change sound pavucontrol uses.
+# A name plays that sample from the server's sample cache, falling back to the
+# built-in sound.
+sound = ""

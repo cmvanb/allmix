@@ -204,11 +204,20 @@ pub enum Command {
         offset_us: i64,
     },
     SetFormats(DeviceId, BTreeSet<Encoding>),
-    /// Plays a named event sound on an output device as volume-change feedback.
+    /// Plays a sound on an output device as volume-change feedback.
     PlayFeedback {
         device: DeviceId,
-        sound: String,
+        sound: Sound,
     },
+}
+
+/// A volume-change feedback sound.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Sound {
+    /// The sound bundled with allmix.
+    Builtin,
+    /// A named sample from the server's sample cache.
+    Event(String),
 }
 
 #[derive(Debug, Clone, Default)]

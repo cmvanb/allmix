@@ -77,9 +77,15 @@ The demo does not read or write this file.
 
 When you change an output device's volume, allmix plays a short sound on
 that device at its new volume.
+The sound is the freedesktop volume-change sound that pavucontrol plays,
+bundled with allmix.
 The sound repeats while you drag a fader, and plays on each wheel notch and
 on double-click.
 Set `enabled = false` under `[feedback]` to turn it off.
+Set `sound` under `[feedback]` to use a sample from the server's sample
+cache instead.
+[`assets/CREDITS`](assets/CREDITS) credits the author and gives the license
+of the sound.
 
 ## Configure it
 

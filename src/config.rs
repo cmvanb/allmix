@@ -11,6 +11,8 @@ use gpui::{Hsla, rgb, rgba};
 use serde::de::DeserializeOwned;
 use toml::{Table, Value};
 
+use crate::domain::model::Sound;
+
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Config {
     pub font: Fonts,
@@ -37,15 +39,14 @@ impl Default for Fonts {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Feedback {
     pub enabled: bool,
-    /// Sound-theme event name.
-    pub sound: String,
+    pub sound: Sound,
 }
 
 impl Default for Feedback {
     fn default() -> Self {
         Feedback {
             enabled: true,
-            sound: "audio-volume-change".into(),
+            sound: Sound::Builtin,
         }
     }
 }
@@ -227,8 +228,12 @@ pub fn parse(text: &str) -> Config {
     if let Some(enabled) = feedback.get("enabled") {
         config.feedback.enabled = enabled;
     }
-    if let Some(sound) = feedback.get("sound") {
-        config.feedback.sound = sound;
+    if let Some(sound) = feedback.get::<String>("sound") {
+        config.feedback.sound = if sound.is_empty() {
+            Sound::Builtin
+        } else {
+            Sound::Event(sound)
+        };
     }
     config
 }
@@ -346,7 +351,7 @@ mod tests {
         );
         let mut expected = Config::default();
         expected.colors.text = rgb(0xffffff).into();
-        expected.feedback.sound = "bell".into();
+        expected.feedback.sound = Sound::Event("bell".into());
         assert_eq!(config, expected);
     }
 
@@ -377,6 +382,18 @@ mod tests {
         expected.colors.mute = rgba(0x00ff0080).into();
         expected.feedback.enabled = false;
         assert_eq!(config, expected);
+    }
+
+    #[test]
+    fn feedback_without_a_sound_plays_the_builtin_sound() {
+        let config = parse("[feedback]\nenabled = true\n");
+        assert_eq!(config.feedback.sound, Sound::Builtin);
+    }
+
+    #[test]
+    fn empty_sound_selects_the_builtin_sound() {
+        let config = parse("[feedback]\nsound = \"\"\n");
+        assert_eq!(config.feedback.sound, Sound::Builtin);
     }
 
     #[test]

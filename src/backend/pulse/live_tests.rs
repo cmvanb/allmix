@@ -6,7 +6,7 @@
 use std::process::Command as Process;
 use std::time::{Duration, Instant};
 
-use crate::domain::model::{Command, Device, Direction, Event, NodeId};
+use crate::domain::model::{Command, Device, Direction, Event, NodeId, Sound};
 use crate::domain::volume::Volume;
 
 const TIMEOUT: Duration = Duration::from_secs(5);
@@ -126,7 +126,7 @@ fn null_sink_follows_volume_and_mute_commands() {
 }
 
 /// Plays `sound` on a fresh null sink until its monitor meter hears it.
-fn feedback_is_heard(sound: &str, suffix: &str) {
+fn feedback_is_heard(sound: Sound, suffix: &str) {
     const AUDIBLE: f32 = 0.01;
     const RESEND: Duration = Duration::from_millis(300);
     const SETTLE: Duration = Duration::from_millis(500);
@@ -152,7 +152,7 @@ fn feedback_is_heard(sound: &str, suffix: &str) {
         if Instant::now() >= next_send {
             backend.send(Command::PlayFeedback {
                 device: device.id,
-                sound: sound.to_owned(),
+                sound: sound.clone(),
             });
             next_send += RESEND;
         }
@@ -186,11 +186,17 @@ fn feedback_is_heard(sound: &str, suffix: &str) {
 #[test]
 #[ignore = "needs a running PulseAudio or pipewire-pulse server"]
 fn feedback_plays_the_cached_event_sound() {
-    feedback_is_heard("audio-volume-change", "cached");
+    feedback_is_heard(Sound::Event("audio-volume-change".into()), "cached");
 }
 
 #[test]
 #[ignore = "needs a running PulseAudio or pipewire-pulse server"]
-fn feedback_falls_back_to_a_blip_for_unknown_sounds() {
-    feedback_is_heard("allmix-no-such-sound", "blip");
+fn feedback_falls_back_to_the_builtin_sound_for_unknown_sounds() {
+    feedback_is_heard(Sound::Event("allmix-no-such-sound".into()), "fallback");
+}
+
+#[test]
+#[ignore = "needs a running PulseAudio or pipewire-pulse server"]
+fn feedback_plays_the_builtin_sound() {
+    feedback_is_heard(Sound::Builtin, "builtin");
 }

@@ -11,7 +11,7 @@ use super::feedback::Feedback;
 use super::formats;
 use super::state::Shared;
 use super::volume::to_pulse;
-use crate::domain::model::{Command, Direction, Encoding, NodeId};
+use crate::domain::model::{Command, Direction, Encoding, NodeId, Sound};
 use crate::domain::volume::ChannelVolumes;
 
 /// The object kind a per-object request addresses.
@@ -47,7 +47,7 @@ pub enum Request {
     SinkFormats(u32, BTreeSet<Encoding>),
     PlayFeedback {
         sink: String,
-        sound: String,
+        sound: Sound,
     },
 }
 
@@ -112,7 +112,10 @@ pub fn plan(command: Command, known: &Shared) -> Option<Request> {
             }
             Some(Request::PlayFeedback {
                 sink: valid(known.devices.get(&device)?.name.clone())?,
-                sound: valid(sound)?,
+                sound: match sound {
+                    Sound::Builtin => Sound::Builtin,
+                    Sound::Event(name) => Sound::Event(valid(name)?),
+                },
             })
         }
     }
@@ -345,15 +348,39 @@ mod tests {
     fn feedback_plays_on_the_sink_by_name() {
         let command = Command::PlayFeedback {
             device: SINK,
-            sound: "audio-volume-change".into(),
+            sound: Sound::Event("audio-volume-change".into()),
         };
         assert_eq!(
             plan(command, &known().borrow()),
             Some(Request::PlayFeedback {
                 sink: "speakers".into(),
-                sound: "audio-volume-change".into(),
+                sound: Sound::Event("audio-volume-change".into()),
             })
         );
+    }
+
+    #[test]
+    fn builtin_feedback_plays_on_the_sink_by_name() {
+        let command = Command::PlayFeedback {
+            device: SINK,
+            sound: Sound::Builtin,
+        };
+        assert_eq!(
+            plan(command, &known().borrow()),
+            Some(Request::PlayFeedback {
+                sink: "speakers".into(),
+                sound: Sound::Builtin,
+            })
+        );
+    }
+
+    #[test]
+    fn feedback_with_a_name_libpulse_would_reject_is_dropped() {
+        let command = Command::PlayFeedback {
+            device: SINK,
+            sound: Sound::Event("a\0b".into()),
+        };
+        assert_eq!(plan(command, &known().borrow()), None);
     }
 
     #[test]
@@ -369,7 +396,7 @@ mod tests {
         known.borrow_mut().devices.insert(source, mic);
         let command = Command::PlayFeedback {
             device: source,
-            sound: "audio-volume-change".into(),
+            sound: Sound::Event("audio-volume-change".into()),
         };
         assert_eq!(plan(command, &known.borrow()), None);
     }

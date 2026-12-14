@@ -12,27 +12,32 @@ use libpulse_binding::sample::{Format, Spec};
 use libpulse_binding::stream::{SeekMode, State, Stream};
 
 use super::session::app_proplist;
+use crate::domain::model::Sound;
 
 /// Drag and wheel bursts sound at most once per this interval on each sink. About twice
-/// the length of the built-in blip and the default event sound, so playback jitter
-/// cannot make successive sounds run into each other.
+/// the length of the built-in sound, so playback jitter cannot make successive sounds
+/// run into each other.
 const MIN_INTERVAL: Duration = Duration::from_millis(150);
-/// Sample cache name of the built-in fallback sound.
-const BLIP_NAME: &str = "allmix-blip";
+/// Sample cache name of the built-in sound.
+const BUILTIN_NAME: &str = "allmix-volume-change";
+/// freedesktop's `audio-volume-change`, decoded by `assets/extract-feedback-sound.sh`.
+const BUILTIN_WAV: &[u8] = include_bytes!("../../../assets/audio-volume-change.wav");
+/// ffmpeg writes the canonical 44-byte header; a test checks it against `builtin_spec()`.
+const WAV_HEADER_LEN: usize = 44;
 
 /// The feedback player of one connection.
 #[derive(Default)]
 pub struct Feedback {
     limit: RateLimit,
-    blip: Blip,
+    builtin: BuiltinUpload,
     /// Sinks whose requested sound failed to play, reported by server replies.
     missed: Rc<RefCell<Vec<String>>>,
-    /// Sinks waiting for the blip to reach the sample cache.
+    /// Sinks waiting for the built-in sound to reach the sample cache.
     waiting: Vec<String>,
 }
 
 #[derive(Default)]
-enum Blip {
+enum BuiltinUpload {
     #[default]
     Missing,
     Uploading {
@@ -45,10 +50,17 @@ enum Blip {
 
 impl Feedback {
     /// The sample plays at its own level through the sink, so the sink's volume applies.
-    pub fn play(&mut self, context: &mut Context, sink: &str, sound: &str) {
+    pub fn play(&mut self, context: &mut Context, sink: &str, sound: &Sound) {
         if !self.limit.allow(sink, Instant::now()) {
             return;
         }
+        let sound = match sound {
+            Sound::Builtin => {
+                self.waiting.push(sink.to_owned());
+                return;
+            }
+            Sound::Event(name) => name,
+        };
         let Some(props) = event_proplist(sound) else {
             return;
         };
@@ -64,21 +76,22 @@ impl Feedback {
         drop(context.play_sample_with_proplist(sound, Some(sink), None, &props, Some(on_reply)));
     }
 
-    /// Plays the blip where the requested sound was missing, uploading it first if needed.
+    /// Plays the built-in sound where it was requested or where the requested sound was
+    /// missing, uploading it first if needed.
     pub fn service(&mut self, context: &mut Context) {
         self.waiting.append(&mut self.missed.borrow_mut());
         if self.waiting.is_empty() {
             return;
         }
         self.advance_upload(context);
-        match self.blip {
-            Blip::Cached => {
-                let Some(props) = event_proplist(BLIP_NAME) else {
+        match self.builtin {
+            BuiltinUpload::Cached => {
+                let Some(props) = event_proplist(BUILTIN_NAME) else {
                     return;
                 };
                 for sink in self.waiting.drain(..) {
                     drop(context.play_sample_with_proplist(
-                        BLIP_NAME,
+                        BUILTIN_NAME,
                         Some(&sink),
                         None,
                         &props,
@@ -86,63 +99,67 @@ impl Feedback {
                     ));
                 }
             }
-            Blip::Failed => self.waiting.clear(),
-            Blip::Missing | Blip::Uploading { .. } => {}
+            BuiltinUpload::Failed => self.waiting.clear(),
+            BuiltinUpload::Missing | BuiltinUpload::Uploading { .. } => {}
         }
     }
 
     fn advance_upload(&mut self, context: &mut Context) {
-        let next = match &mut self.blip {
-            Blip::Missing => match start_upload(context) {
-                Some(stream) => Blip::Uploading {
+        let next = match &mut self.builtin {
+            BuiltinUpload::Missing => match start_upload(context) {
+                Some(stream) => BuiltinUpload::Uploading {
                     stream,
                     written: false,
                 },
-                None => Blip::Failed,
+                None => BuiltinUpload::Failed,
             },
-            Blip::Uploading { stream, written } => match stream.get_state() {
+            BuiltinUpload::Uploading { stream, written } => match stream.get_state() {
                 State::Ready if !*written => {
                     *written = true;
-                    match write_blip(stream) {
+                    match write_builtin(stream) {
                         Some(()) => return,
-                        None => Blip::Failed,
+                        None => BuiltinUpload::Failed,
                     }
                 }
-                State::Terminated if *written => Blip::Cached,
-                State::Failed | State::Terminated => Blip::Failed,
+                State::Terminated if *written => BuiltinUpload::Cached,
+                State::Failed | State::Terminated => BuiltinUpload::Failed,
                 _ => return,
             },
-            Blip::Cached | Blip::Failed => return,
+            BuiltinUpload::Cached | BuiltinUpload::Failed => return,
         };
-        if matches!(next, Blip::Failed) {
-            eprintln!("allmix: cannot upload the feedback blip");
+        if matches!(next, BuiltinUpload::Failed) {
+            eprintln!("allmix: cannot upload the built-in feedback sound");
         }
-        self.blip = next;
+        self.builtin = next;
     }
 }
 
 fn start_upload(context: &mut Context) -> Option<Stream> {
-    let spec = Spec {
-        format: Format::FLOAT32NE,
-        channels: 1,
-        rate: BLIP_RATE,
-    };
     // pipewire-pulse plays a sample with the properties it was uploaded with.
-    let mut props = event_proplist(BLIP_NAME)?;
-    let mut stream = Stream::new_with_proplist(context, BLIP_NAME, &spec, None, &mut props)?;
-    stream.connect_upload(blip_bytes().len()).ok()?;
+    let mut props = event_proplist(BUILTIN_NAME)?;
+    let mut stream =
+        Stream::new_with_proplist(context, BUILTIN_NAME, &builtin_spec(), None, &mut props)?;
+    stream.connect_upload(builtin_pcm().len()).ok()?;
     Some(stream)
 }
 
-fn write_blip(stream: &mut Stream) -> Option<()> {
+fn write_builtin(stream: &mut Stream) -> Option<()> {
     stream
-        .write_copy(&blip_bytes(), 0, SeekMode::Relative)
+        .write_copy(builtin_pcm(), 0, SeekMode::Relative)
         .ok()?;
     stream.finish_upload().ok()
 }
 
-fn blip_bytes() -> Vec<u8> {
-    blip().iter().flat_map(|s| s.to_ne_bytes()).collect()
+fn builtin_spec() -> Spec {
+    Spec {
+        format: Format::S16le,
+        channels: 2,
+        rate: 44_100,
+    }
+}
+
+fn builtin_pcm() -> &'static [u8] {
+    BUILTIN_WAV.get(WAV_HEADER_LEN..).unwrap_or_default()
 }
 
 /// `application.id` hides the playback from mixers; `media.role` marks it as an event sound.
@@ -170,54 +187,53 @@ impl RateLimit {
     }
 }
 
-pub const BLIP_RATE: u32 = 48_000;
-
-/// A short sine tone for servers without the requested event sound.
-pub fn blip() -> Vec<f32> {
-    const SECONDS: f32 = 0.06;
-    const FADE_SECONDS: f32 = 0.015;
-    const HZ: f32 = 1000.0;
-    const DBFS: f32 = -12.0;
-    let rate = BLIP_RATE as f32;
-    let len = (SECONDS * rate) as usize;
-    let fade = FADE_SECONDS * rate;
-    let amplitude = 10f32.powf(DBFS / 20.0);
-    (0..len)
-        .map(|i| {
-            let from_edge = i.min(len - 1 - i) as f32;
-            // Raised-cosine fades keep the tone free of clicks.
-            let envelope = 0.5 - 0.5 * (std::f32::consts::PI * (from_edge / fade).min(1.0)).cos();
-            let phase = std::f32::consts::TAU * HZ * i as f32 / rate;
-            amplitude * envelope * phase.sin()
-        })
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn blip_lasts_about_sixty_milliseconds() {
-        let seconds = blip().len() as f32 / BLIP_RATE as f32;
-        assert!((0.05..=0.07).contains(&seconds), "{seconds} s");
+    fn u16_at(offset: usize) -> u16 {
+        u16::from_le_bytes([BUILTIN_WAV[offset], BUILTIN_WAV[offset + 1]])
+    }
+
+    fn u32_at(offset: usize) -> u32 {
+        let bytes = &BUILTIN_WAV[offset..offset + 4];
+        u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])
     }
 
     #[test]
-    fn blip_peaks_near_minus_twelve_dbfs() {
-        let peak = blip().iter().fold(0.0f32, |p, s| p.max(s.abs()));
-        let dbfs = 20.0 * peak.log10();
-        assert!((-13.0..=-11.0).contains(&dbfs), "{dbfs} dBFS");
+    fn embedded_header_matches_the_upload_spec() {
+        let spec = builtin_spec();
+        assert_eq!(spec.format, Format::S16le);
+        assert_eq!(&BUILTIN_WAV[0..4], b"RIFF");
+        assert_eq!(&BUILTIN_WAV[8..12], b"WAVE");
+        assert_eq!(&BUILTIN_WAV[12..16], b"fmt ");
+        assert_eq!(u16_at(20), 1, "PCM");
+        assert_eq!(u16_at(22), u16::from(spec.channels));
+        assert_eq!(u32_at(24), spec.rate);
+        assert_eq!(usize::from(u16_at(34)), spec.sample_size() * 8);
+        assert_eq!(&BUILTIN_WAV[36..40], b"data");
+        assert_eq!(u32_at(40) as usize, BUILTIN_WAV.len() - WAV_HEADER_LEN);
     }
 
     #[test]
-    fn blip_starts_and_ends_silently() {
-        let samples = blip();
-        let edge = BLIP_RATE as usize / 1000;
-        let loudest = |s: &[f32]| s.iter().fold(0.0f32, |p, s| p.max(s.abs()));
-        assert!(samples.len() > 2 * edge);
-        assert!(loudest(&samples[..edge]) < 0.01);
-        assert!(loudest(&samples[samples.len() - edge..]) < 0.01);
+    fn builtin_sound_lasts_about_sixty_milliseconds() {
+        let spec = builtin_spec();
+        let frames = builtin_pcm().len() / spec.frame_size();
+        let seconds = frames as f32 / spec.rate as f32;
+        assert!((0.055..=0.075).contains(&seconds), "{seconds} s");
+    }
+
+    #[test]
+    fn builtin_sound_is_audible() {
+        let peak = builtin_pcm()
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|s| i16::from_le_bytes(*s).unsigned_abs())
+            .max()
+            .unwrap_or(0);
+        let dbfs = 20.0 * (f32::from(peak) / 32768.0).log10();
+        assert!(dbfs > -30.0, "{dbfs} dBFS");
     }
 
     #[test]
