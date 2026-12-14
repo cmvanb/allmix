@@ -200,3 +200,44 @@ fn feedback_falls_back_to_the_builtin_sound_for_unknown_sounds() {
 fn feedback_plays_the_builtin_sound() {
     feedback_is_heard(Sound::Builtin, "builtin");
 }
+
+#[test]
+#[ignore = "needs a running PulseAudio or pipewire-pulse server"]
+fn device_meter_falls_silent_after_feedback_ends() {
+    const AUDIBLE: f32 = 0.01;
+    const SETTLE: Duration = Duration::from_secs(2);
+
+    let default_sink = pactl(&["get-default-sink"]);
+    let name = format!("allmix_test_{}_silence", std::process::id());
+    let (backend, events) = crate::backend::spawn();
+    wait_for(&events, "Connected", |e| {
+        (*e == Event::Connected).then_some(())
+    });
+    let sink = NullSink::load(&name, &default_sink);
+    let device = wait_for(&events, "null sink", changed(&name));
+
+    backend.send(Command::PlayFeedback {
+        device: device.id,
+        sound: Sound::Builtin,
+    });
+    let mut last = wait_for(&events, "an audible peak", |e| match e {
+        Event::Peak(NodeId::Device(id), level) if *id == device.id && *level > AUDIBLE => {
+            Some(*level)
+        }
+        _ => None,
+    });
+    let settle = Instant::now() + SETTLE;
+    while Instant::now() < settle {
+        match events.try_recv() {
+            Ok(Event::Peak(NodeId::Device(id), level)) if id == device.id => last = level,
+            Ok(_) => {}
+            Err(_) => std::thread::sleep(Duration::from_millis(5)),
+        }
+    }
+
+    drop(sink);
+    assert!(
+        last < AUDIBLE,
+        "meter stuck at {last:.3} after the sound ended"
+    );
+}
