@@ -30,8 +30,8 @@ lcd = "#62ddc5"
 
 # Section accents: scribble strips and the sound card profiles
 outputs = "#3580e4"
-playback = "#67da52"
-inputs = "#ffa321"
+playback = "#3cba3e"
+inputs = "#e78808"
 recording = "#b566ea"
 configuration = "#3fd5b9"
 
