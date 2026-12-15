@@ -6,7 +6,7 @@ use gpui::{
 };
 
 use crate::config::{self, Colors};
-use crate::domain::view::{Section, Tab};
+use crate::domain::view::Section;
 
 fn colors() -> Colors {
     config::active().colors
@@ -119,11 +119,13 @@ pub fn accent(section: Section) -> Hsla {
     }
 }
 
-pub fn tab_accent(tab: Tab) -> Hsla {
-    match tab {
-        Tab::Mixer => colors().outputs,
-        Tab::Configuration => colors().configuration,
-    }
+pub fn configuration() -> Hsla {
+    colors().configuration
+}
+
+/// Tabs light up in the keys' own hue, so they blend with the bar instead of an accent.
+pub fn tab_light() -> Hsla {
+    lighten(button(), 0.6)
 }
 
 /// Moves lightness `amount` of the way to white.

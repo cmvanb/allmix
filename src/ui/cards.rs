@@ -4,7 +4,6 @@ use gpui::{AnyElement, Context, div, prelude::*, px};
 
 use super::{Console, menu, theme};
 use crate::domain::model::{Card, Command, Profile};
-use crate::domain::view::Tab;
 
 const CARD_W: f32 = 260.;
 
@@ -35,7 +34,7 @@ pub fn render(console: &Console, cx: &mut Context<Console>) -> AnyElement {
 }
 
 fn render_card(card: &Card, cx: &mut Context<Console>) -> AnyElement {
-    let lit = theme::tab_accent(Tab::Configuration);
+    let lit = theme::configuration();
     let id = card.id;
     let rows = profiles_by_priority(card)
         .into_iter()

@@ -28,7 +28,7 @@ text_dim = "#ccaa99"
 text_faint = "#93776e"
 lcd = "#62ddc5"
 
-# Section accents: scribble strips and tabs
+# Section accents: scribble strips and the sound card profiles
 outputs = "#3580e4"
 playback = "#67da52"
 inputs = "#ffa321"
