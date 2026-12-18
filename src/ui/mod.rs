@@ -520,8 +520,7 @@ impl Console {
             self.carry = Carry::Idle;
         }
         let Some(section) = self.carry.section() else {
-            self.stepped = None;
-            self.lifted.clear(window);
+            self.drop_lifted(window);
             return;
         };
         let now = Instant::now();
@@ -529,12 +528,8 @@ impl Console {
             now.duration_since(last).min(MAX_STEP)
         });
         self.stepped = Some(now);
-        let nodes: Vec<NodeId> = self
-            .mixer
-            .strips(section, &self.filters, &self.order)
-            .into_iter()
-            .map(Strip::node)
-            .collect();
+        let strips = self.mixer.strips(section, &self.filters, &self.order);
+        let nodes: Vec<NodeId> = strips.iter().copied().map(Strip::node).collect();
         let bounds = self.scroll.bounds();
         let view = View {
             nodes: &nodes,
@@ -553,17 +548,20 @@ impl Console {
             window.request_animation_frame();
         }
         let (Some(grip), Some(pose)) = (self.carry.carried().cloned(), self.carry.pose()) else {
-            self.stepped = None;
-            self.lifted.clear(window);
+            self.drop_lifted(window);
             return;
         };
-        let strips = self.mixer.strips(section, &self.filters, &self.order);
         let Some(&strip) = strips.iter().find(|s| s.node() == grip.node) else {
             return;
         };
         let face = strip::Face::of(self, strip);
         let snapshot = lifted::snapshot(&face, grip.card.h, window, cx);
         self.lifted.update(snapshot, grip.grab(), pose, window);
+    }
+
+    fn drop_lifted(&mut self, window: &mut Window) {
+        self.stepped = None;
+        self.lifted.clear(window);
     }
 
     fn begin_pan(&mut self, x: Pixels, cx: &mut Context<Self>) {
