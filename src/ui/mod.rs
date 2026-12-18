@@ -23,9 +23,9 @@ mod tooltip;
 mod topbar;
 
 use gpui::{
-    App, Bounds, Context, Corners, CursorStyle, DispatchPhase, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollHandle, Task, Window, WindowBounds,
-    WindowOptions, canvas, div, point, prelude::*, px, size,
+    App, Bounds, Context, Corners, CursorStyle, DispatchPhase, FocusHandle, KeyDownEvent,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollHandle, Task,
+    Window, WindowBounds, WindowOptions, canvas, div, point, prelude::*, px, size,
 };
 
 use std::cell::RefCell;
@@ -89,7 +89,11 @@ enum Menu {
     Filter,
     Settings(DeviceId),
     Route(StreamId),
+    NewBus,
 }
+
+/// The longest bus name the name field takes.
+const MAX_BUS_NAME: usize = 40;
 
 pub struct Console {
     mixer: Mixer,
@@ -103,6 +107,10 @@ pub struct Console {
     routing: Routing,
     /// `None` keeps the routing for this run only.
     routing_store: Option<routing_store::Store>,
+    /// The name typed for a new bus.
+    draft: String,
+    /// Takes the keys typed into the bus name field.
+    focus: FocusHandle,
     scroll: ScrollHandle,
     pan: Option<Pan>,
     drag: Option<Drag>,
@@ -178,6 +186,8 @@ impl Console {
             _routing: routing_store.is_some().then(|| Self::follow_routing(cx)),
             routing,
             routing_store,
+            draft: String::new(),
+            focus: cx.focus_handle(),
             scroll: ScrollHandle::new(),
             pan: None,
             drag: None,
@@ -276,6 +286,51 @@ impl Console {
             },
             cx,
         );
+    }
+
+    fn open_new_bus(&mut self, was_open: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.toggle_menu(Menu::NewBus, was_open, cx);
+        if !was_open {
+            self.draft.clear();
+            self.focus.focus(window, cx);
+        }
+    }
+
+    fn create_bus(&mut self, cx: &mut Context<Self>) {
+        let label = std::mem::take(&mut self.draft);
+        self.menu = None;
+        self.edit_routing(
+            |routing| {
+                routing.add_bus(&label);
+            },
+            cx,
+        );
+    }
+
+    /// Edits the bus name: printable keys type, Backspace erases, Enter creates the bus.
+    fn type_bus_name(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
+        let keystroke = &event.keystroke;
+        match keystroke.key.as_str() {
+            "enter" => self.create_bus(cx),
+            "escape" => self.close_menu(cx),
+            "backspace" => {
+                self.draft.pop();
+                cx.notify();
+            }
+            _ => {
+                let held = keystroke.modifiers;
+                if held.control || held.platform || held.function {
+                    return;
+                }
+                let typed = keystroke.key_char.iter().flat_map(|s| s.chars());
+                for c in typed.filter(|c| !c.is_control()) {
+                    if self.draft.chars().count() < MAX_BUS_NAME {
+                        self.draft.push(c);
+                    }
+                }
+                cx.notify();
+            }
+        }
     }
 
     /// Toggle buttons act on mouse down with `was_open` captured at render time, because the

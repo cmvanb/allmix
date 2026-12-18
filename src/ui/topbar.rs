@@ -1,6 +1,7 @@
-//! Layer buttons for the tabs and the "Show:" filters for the mixer's sections.
+//! Layer buttons for the tabs, the new bus form, and the "Show:" filters for the mixer's
+//! sections.
 
-use gpui::{Anchor, AnyElement, Context, MouseButton, div, prelude::*, px};
+use gpui::{Anchor, AnyElement, Context, Div, MouseButton, Stateful, div, prelude::*, px};
 
 use super::{Console, Menu, menu, theme};
 use crate::domain::model::Direction;
@@ -79,16 +80,20 @@ pub fn render(console: &Console, compact: bool, cx: &mut Context<Console>) -> im
                 .gap(px(4.))
                 .children(tabs),
         )
-        .children(filter(console, cx))
+        .child(
+            div()
+                .flex()
+                .flex_none()
+                .gap(px(6.))
+                .children(new_bus(console, cx))
+                .children(filter(console, cx)),
+        )
 }
 
-fn filter(console: &Console, cx: &mut Context<Console>) -> Option<AnyElement> {
-    if console.tab != Tab::Mixer {
-        return None;
-    }
-    let open = console.menu == Some(Menu::Filter);
-    let button = div()
-        .id("filter")
+/// A top bar key: a faint label and a dim mark.
+fn bar_button(id: &'static str, label: &'static str, mark: &'static str) -> Stateful<Div> {
+    div()
+        .id(id)
         .flex()
         .items_center()
         .gap(px(6.))
@@ -101,12 +106,71 @@ fn filter(console: &Console, cx: &mut Context<Console>) -> Option<AnyElement> {
         .hover(|s| s.bg(theme::lighten(theme::button(), 0.02)))
         .cursor_pointer()
         .text_size(px(11.))
-        .child(div().text_color(theme::text_faint()).child("SHOW"))
-        .child(div().text_color(theme::text_dim()).child("▾"))
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(move |console, _, _, cx| console.toggle_menu(Menu::Filter, open, cx)),
-        );
+        .child(div().text_color(theme::text_faint()).child(label))
+        .child(div().text_color(theme::text_dim()).child(mark))
+}
+
+/// Names and makes a bus: a virtual output that apps play into and sends carry on.
+fn new_bus(console: &Console, cx: &mut Context<Console>) -> Option<AnyElement> {
+    if console.tab != Tab::Mixer {
+        return None;
+    }
+    let open = console.menu == Some(Menu::NewBus);
+    let button = bar_button("new-bus", "BUS", "+").on_mouse_down(
+        MouseButton::Left,
+        cx.listener(move |console, _, window, cx| console.open_new_bus(open, window, cx)),
+    );
+    let form = open.then(|| {
+        let field = div()
+            .id("bus-name")
+            .track_focus(&console.focus)
+            .flex()
+            .items_center()
+            .h(px(24.))
+            .px(px(6.))
+            .rounded(px(2.))
+            .border_1()
+            .border_color(theme::shadow())
+            .bg(theme::recess())
+            .text_color(theme::lcd())
+            .child(div().min_w_0().truncate().child(console.draft.clone()))
+            .child(div().text_color(theme::lcd().opacity(0.7)).child("▏"))
+            .on_key_down(cx.listener(|console, event, _, cx| console.type_bus_name(event, cx)));
+        let create = theme::backlit_button("bus-create", "CREATE", theme::text(), false)
+            .h(px(22.))
+            .on_click(cx.listener(|console, _, _, cx| console.create_bus(cx)));
+        let panel = menu::panel()
+            .w(px(220.))
+            .gap(px(6.))
+            .child(menu::heading("NEW BUS"))
+            .child(field)
+            .child(create)
+            .on_mouse_down_out(cx.listener(|console, _, _, cx| console.close_menu(cx)));
+        div()
+            .absolute()
+            .right_0()
+            .top(px(24.))
+            .child(menu::popover(panel, Anchor::TopRight))
+    });
+    Some(
+        div()
+            .relative()
+            .flex_none()
+            .child(button)
+            .children(form)
+            .into_any_element(),
+    )
+}
+
+fn filter(console: &Console, cx: &mut Context<Console>) -> Option<AnyElement> {
+    if console.tab != Tab::Mixer {
+        return None;
+    }
+    let open = console.menu == Some(Menu::Filter);
+    let button = bar_button("filter", "SHOW", "▾").on_mouse_down(
+        MouseButton::Left,
+        cx.listener(move |console, _, _, cx| console.toggle_menu(Menu::Filter, open, cx)),
+    );
     let list = open.then(|| {
         let mut panel = menu::panel()
             .on_mouse_down_out(cx.listener(|console, _, _, cx| console.close_menu(cx)));
