@@ -1,8 +1,8 @@
 //! The vertical fader: dB scale, slot with cap, and LED meter ladder.
 
 use gpui::{
-    CursorStyle, DispatchPhase, Entity, Hitbox, HitboxBehavior, Hsla, MouseButton, MouseDownEvent,
-    Pixels, ScrollDelta, ScrollEvent, Window, canvas, prelude::*, px,
+    CursorStyle, DispatchPhase, Entity, Hitbox, HitboxBehavior, Hsla, Pixels, ScrollDelta,
+    ScrollEvent, Window, canvas, prelude::*, px,
 };
 
 use super::layout::{FADER_MIN_H, Rect};
@@ -248,27 +248,15 @@ fn listen(
     console: Entity<Console>,
     window: &mut Window,
 ) {
-    window.on_mouse_event({
-        let console = console.clone();
-        let hitbox = hitbox.clone();
-        move |event: &MouseDownEvent, phase, window, cx| {
-            if phase != DispatchPhase::Bubble
-                || event.button != MouseButton::Left
-                || !hitbox.is_hovered(window)
-            {
-                return;
-            }
-            cx.stop_propagation();
-            console.update(cx, |console, cx| {
-                if event.click_count >= 2 {
-                    console.reset(node, Control::Fader, cx);
-                } else {
-                    let travel = travel.as_f32();
-                    console.begin_drag(node, Control::Fader, event.position.y, travel, cx);
-                }
-            });
-        }
-    });
+    let travel = travel.as_f32();
+    super::grab_on_press(
+        node,
+        Control::Fader,
+        travel,
+        hitbox.clone(),
+        console.clone(),
+        window,
+    );
     window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
         if phase != DispatchPhase::Bubble || !hitbox.is_hovered(window) {
             return;

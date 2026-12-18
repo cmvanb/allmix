@@ -23,9 +23,10 @@ mod tooltip;
 mod topbar;
 
 use gpui::{
-    App, Bounds, Context, Corners, CursorStyle, DispatchPhase, FocusHandle, KeyDownEvent,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollHandle, Task,
-    Window, WindowBounds, WindowOptions, canvas, div, point, prelude::*, px, size,
+    App, Bounds, Context, Corners, CursorStyle, DispatchPhase, Entity, FocusHandle, Hitbox,
+    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point,
+    ScrollHandle, Task, Window, WindowBounds, WindowOptions, canvas, div, point, prelude::*, px,
+    size,
 };
 
 use std::cell::RefCell;
@@ -72,6 +73,7 @@ struct Drag {
     control: Control,
     start_y: Pixels,
     start: f32,
+    /// The fader's travel in pixels; the knob turns at a fixed rate and ignores it.
     travel: f32,
     value: f32,
 }
@@ -670,6 +672,32 @@ impl Console {
         .absolute()
         .size_full()
     }
+}
+
+fn grab_on_press(
+    node: NodeId,
+    control: Control,
+    travel: f32,
+    hitbox: Hitbox,
+    console: Entity<Console>,
+    window: &mut Window,
+) {
+    window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
+        if phase != DispatchPhase::Bubble
+            || event.button != MouseButton::Left
+            || !hitbox.is_hovered(window)
+        {
+            return;
+        }
+        cx.stop_propagation();
+        console.update(cx, |console, cx| {
+            if event.click_count >= 2 {
+                console.reset(node, control, cx);
+            } else {
+                console.begin_drag(node, control, event.position.y, travel, cx);
+            }
+        });
+    });
 }
 
 /// Applies a batch of events and steps the meters by `dt`; returns whether any is still falling.

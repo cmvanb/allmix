@@ -1,9 +1,6 @@
 //! The rotary balance knob with an LED-style arc showing the lean, flanked by L and R.
 
-use gpui::{
-    CursorStyle, DispatchPhase, Entity, HitboxBehavior, Hsla, MouseButton, MouseDownEvent, canvas,
-    prelude::*, px,
-};
+use gpui::{CursorStyle, Entity, HitboxBehavior, Hsla, canvas, prelude::*, px};
 
 use super::gesture::{self, KNOB_STOP_DEG};
 use super::layout::{KNOB_ROW_H, Rect};
@@ -127,24 +124,8 @@ pub fn render(knob: Knob, console: Entity<Console>) -> impl IntoElement {
             let Some(hitbox) = hitbox else {
                 return;
             };
-            let node = knob.node;
             window.set_cursor_style(CursorStyle::ResizeUpDown, &hitbox);
-            window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
-                if phase != DispatchPhase::Bubble
-                    || event.button != MouseButton::Left
-                    || !hitbox.is_hovered(window)
-                {
-                    return;
-                }
-                cx.stop_propagation();
-                console.update(cx, |console, cx| {
-                    if event.click_count >= 2 {
-                        console.reset(node, Control::Balance, cx);
-                    } else {
-                        console.begin_drag(node, Control::Balance, event.position.y, 0., cx);
-                    }
-                });
-            });
+            super::grab_on_press(knob.node, Control::Balance, 0., hitbox, console, window);
         },
     )
     .w_full()
