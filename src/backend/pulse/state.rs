@@ -223,12 +223,10 @@ impl Shared {
             match device.id.direction {
                 Direction::Output => {
                     present.sinks.insert(device.name.clone());
-                    let monitor = self.sink_monitors.get(&device.id.index).and_then(|&index| {
-                        self.devices.get(&DeviceId {
-                            direction: Direction::Input,
-                            index,
-                        })
-                    });
+                    let monitor = self
+                        .sink_monitors
+                        .get(&device.id.index)
+                        .and_then(|&index| self.devices.get(&DeviceId::input(index)));
                     if let Some(monitor) = monitor {
                         present
                             .monitors
@@ -270,10 +268,7 @@ impl Shared {
         let Some(routing) = self.routing.desired() else {
             return;
         };
-        let on_bus = Some(DeviceId {
-            direction: Direction::Output,
-            index: sink,
-        });
+        let on_bus = Some(DeviceId::output(sink));
         let routed: Vec<u32> = self
             .streams
             .values()
@@ -372,10 +367,7 @@ impl Shared {
         }
         let formats = convert::encodings(&info.formats);
         self.formats.insert(info.index, formats.clone());
-        let id = DeviceId {
-            direction: Direction::Output,
-            index: info.index,
-        };
+        let id = DeviceId::output(info.index);
         if let Some(mut device) = self.devices.get(&id).cloned() {
             device.formats = Some(formats);
             self.update_device(device);
@@ -467,14 +459,8 @@ mod tests {
     fn source_peak_also_drives_streams_recording_from_it() {
         let (events, received) = async_channel::unbounded();
         let shared = Shared::new_ref(events);
-        let source = DeviceId {
-            direction: Direction::Input,
-            index: 3,
-        };
-        let recording = StreamId {
-            direction: Direction::Input,
-            index: 9,
-        };
+        let source = DeviceId::input(3);
+        let recording = StreamId::input(9);
         shared.borrow_mut().streams.insert(
             recording,
             Stream {

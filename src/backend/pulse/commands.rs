@@ -215,10 +215,7 @@ mod tests {
     use crate::domain::model::{Card, CardId, Device, DeviceId, DeviceKind, StreamId};
     use crate::domain::volume::{Channel, Volume};
 
-    const SINK: DeviceId = DeviceId {
-        direction: Direction::Output,
-        index: 5,
-    };
+    const SINK: DeviceId = DeviceId::output(5);
 
     fn known() -> SharedRef {
         let (events, _) = async_channel::unbounded();
@@ -260,10 +257,7 @@ mod tests {
 
     #[test]
     fn unknown_node_gets_no_request() {
-        let stream = NodeId::Stream(StreamId {
-            direction: Direction::Output,
-            index: 9,
-        });
+        let stream = NodeId::Stream(StreamId::output(9));
         assert_eq!(
             plan(Command::SetMute(stream, true), &known().borrow()),
             None
@@ -291,14 +285,8 @@ mod tests {
 
     #[test]
     fn playback_stream_cannot_move_to_a_source() {
-        let stream = StreamId {
-            direction: Direction::Output,
-            index: 9,
-        };
-        let source = DeviceId {
-            direction: Direction::Input,
-            index: 5,
-        };
+        let stream = StreamId::output(9);
+        let source = DeviceId::input(5);
         assert_eq!(
             plan(Command::MoveStream(stream, source), &known().borrow()),
             None
@@ -307,10 +295,7 @@ mod tests {
 
     #[test]
     fn playback_stream_moves_to_a_sink() {
-        let stream = StreamId {
-            direction: Direction::Output,
-            index: 9,
-        };
+        let stream = StreamId::output(9);
         assert_eq!(
             plan(Command::MoveStream(stream, SINK), &known().borrow()),
             Some(Request::MoveSinkInput { stream: 9, sink: 5 })
@@ -388,10 +373,7 @@ mod tests {
     #[test]
     fn feedback_for_an_input_device_is_dropped() {
         let known = known();
-        let source = DeviceId {
-            direction: Direction::Input,
-            index: 6,
-        };
+        let source = DeviceId::input(6);
         let mut mic = known.borrow().devices[&SINK].clone();
         mic.id = source;
         mic.name = "mic".into();

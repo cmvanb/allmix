@@ -52,12 +52,9 @@ impl Ballistics {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::model::{DeviceId, Direction};
+    use crate::domain::model::DeviceId;
 
-    const NODE: NodeId = NodeId::Device(DeviceId {
-        direction: Direction::Output,
-        index: 1,
-    });
+    const NODE: NodeId = NodeId::Device(DeviceId::output(1));
 
     fn db(level: f32) -> f32 {
         20.0 * level.log10()

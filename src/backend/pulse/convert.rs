@@ -17,18 +17,15 @@ use super::classify::{device_kind, is_mixer_stream, stream_kind, stream_labels};
 use super::routing::{Part, part_of};
 use super::volume::from_pulse;
 use crate::domain::model::{
-    Availability, Card, CardId, CardPort, Defaults, Device, DeviceId, Direction, Encoding, Port,
-    Profile, Stream, StreamId,
+    Availability, Card, CardId, CardPort, Defaults, Device, DeviceId, Encoding, Port, Profile,
+    Stream, StreamId,
 };
 use crate::domain::routing::AuxSend;
 use crate::domain::volume::ChannelVolumes;
 
 pub fn sink(info: &SinkInfo, formats: Option<BTreeSet<Encoding>>) -> Device {
     Device {
-        id: DeviceId {
-            direction: Direction::Output,
-            index: info.index,
-        },
+        id: DeviceId::output(info.index),
         name: text(&info.name),
         description: text(&info.description),
         kind: device_kind(
@@ -50,10 +47,7 @@ pub fn sink(info: &SinkInfo, formats: Option<BTreeSet<Encoding>>) -> Device {
 
 pub fn source(info: &SourceInfo) -> Device {
     Device {
-        id: DeviceId {
-            direction: Direction::Input,
-            index: info.index,
-        },
+        id: DeviceId::input(info.index),
         name: text(&info.name),
         description: text(&info.description),
         kind: device_kind(
@@ -80,10 +74,7 @@ pub fn sink_input(info: &SinkInputInfo) -> Option<Stream> {
         _ => None,
     };
     stream(StreamRecord {
-        id: StreamId {
-            direction: Direction::Output,
-            index: info.index,
-        },
+        id: StreamId::output(info.index),
         name: info.name.as_deref(),
         props: &info.proplist,
         client: info.client,
@@ -95,10 +86,7 @@ pub fn sink_input(info: &SinkInputInfo) -> Option<Stream> {
             &info.channel_map,
         ),
         muted: info.mute,
-        device: DeviceId {
-            direction: Direction::Output,
-            index: info.sink,
-        },
+        device: DeviceId::output(info.sink),
     })
 }
 
@@ -109,10 +97,7 @@ pub fn source_output(info: &SourceOutputInfo) -> Option<Stream> {
         return None;
     }
     stream(StreamRecord {
-        id: StreamId {
-            direction: Direction::Input,
-            index: info.index,
-        },
+        id: StreamId::input(info.index),
         name: info.name.as_deref(),
         props: &info.proplist,
         client: info.client,
@@ -124,10 +109,7 @@ pub fn source_output(info: &SourceOutputInfo) -> Option<Stream> {
             &info.channel_map,
         ),
         muted: info.mute,
-        device: DeviceId {
-            direction: Direction::Input,
-            index: info.source,
-        },
+        device: DeviceId::input(info.source),
     })
 }
 

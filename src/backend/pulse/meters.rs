@@ -186,18 +186,10 @@ pub fn peak_level(samples: &[u8]) -> f32 {
 mod tests {
     use super::*;
     use crate::backend::pulse::state::SharedRef;
-    use crate::domain::model::{
-        Device, DeviceId, DeviceKind, Direction, Stream, StreamId, StreamKind,
-    };
+    use crate::domain::model::{Device, DeviceId, DeviceKind, Stream, StreamId, StreamKind};
 
-    const SINK: DeviceId = DeviceId {
-        direction: Direction::Output,
-        index: 1,
-    };
-    const MONITOR: DeviceId = DeviceId {
-        direction: Direction::Input,
-        index: 2,
-    };
+    const SINK: DeviceId = DeviceId::output(1);
+    const MONITOR: DeviceId = DeviceId::input(2);
 
     fn device(id: DeviceId) -> Device {
         Device {
@@ -263,10 +255,7 @@ mod tests {
     #[test]
     fn playback_stream_is_metered_on_its_sink_monitor() {
         let known = known();
-        let id = StreamId {
-            direction: Direction::Output,
-            index: 7,
-        };
+        let id = StreamId::output(7);
         known.borrow_mut().streams.insert(id, stream(id, SINK));
         assert_eq!(
             wanted(&known.borrow()).get(&NodeId::Stream(id)),
@@ -280,10 +269,7 @@ mod tests {
     #[test]
     fn recording_stream_gets_no_meter_of_its_own() {
         let known = known();
-        let id = StreamId {
-            direction: Direction::Input,
-            index: 8,
-        };
+        let id = StreamId::input(8);
         known.borrow_mut().streams.insert(id, stream(id, MONITOR));
         assert_eq!(wanted(&known.borrow()).get(&NodeId::Stream(id)), None);
     }

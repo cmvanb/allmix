@@ -18,10 +18,42 @@ pub struct DeviceId {
     pub index: u32,
 }
 
+impl DeviceId {
+    pub const fn output(index: u32) -> Self {
+        DeviceId {
+            direction: Direction::Output,
+            index,
+        }
+    }
+
+    pub const fn input(index: u32) -> Self {
+        DeviceId {
+            direction: Direction::Input,
+            index,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct StreamId {
     pub direction: Direction,
     pub index: u32,
+}
+
+impl StreamId {
+    pub const fn output(index: u32) -> Self {
+        StreamId {
+            direction: Direction::Output,
+            index,
+        }
+    }
+
+    pub const fn input(index: u32) -> Self {
+        StreamId {
+            direction: Direction::Input,
+            index,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -325,18 +357,9 @@ mod tests {
     use super::*;
     use crate::domain::volume::Channel;
 
-    const SINK: DeviceId = DeviceId {
-        direction: Direction::Output,
-        index: 3,
-    };
-    const SOURCE: DeviceId = DeviceId {
-        direction: Direction::Input,
-        index: 3,
-    };
-    const PLAYBACK: StreamId = StreamId {
-        direction: Direction::Output,
-        index: 7,
-    };
+    const SINK: DeviceId = DeviceId::output(3);
+    const SOURCE: DeviceId = DeviceId::input(3);
+    const PLAYBACK: StreamId = StreamId::output(7);
 
     fn stereo(l: u32, r: u32) -> ChannelVolumes {
         ChannelVolumes::new(vec![

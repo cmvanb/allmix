@@ -16,14 +16,8 @@ mod tests {
     use super::*;
     use crate::domain::model::StreamId;
 
-    const SINK: DeviceId = DeviceId {
-        direction: Direction::Output,
-        index: 4,
-    };
-    const SOURCE: DeviceId = DeviceId {
-        direction: Direction::Input,
-        index: 4,
-    };
+    const SINK: DeviceId = DeviceId::output(4);
+    const SOURCE: DeviceId = DeviceId::input(4);
 
     #[test]
     fn output_device_fader_gives_feedback() {
@@ -32,10 +26,7 @@ mod tests {
 
     #[test]
     fn inputs_streams_and_balance_stay_silent() {
-        let playback = NodeId::Stream(StreamId {
-            direction: Direction::Output,
-            index: 4,
-        });
+        let playback = NodeId::Stream(StreamId::output(4));
         assert_eq!(target(NodeId::Device(SOURCE), Control::Fader), None);
         assert_eq!(target(playback, Control::Fader), None);
         assert_eq!(target(NodeId::Device(SINK), Control::Balance), None);

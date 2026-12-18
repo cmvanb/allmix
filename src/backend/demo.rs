@@ -190,10 +190,7 @@ impl Server {
                 .any(|s| s.kind == StreamKind::Send(send.clone()));
             let to = self.find(&DeviceName::output(send.to.clone()));
             if let (false, Some(_), Some(to)) = (shown, self.find(&send.from), to) {
-                let id = StreamId {
-                    direction: Direction::Output,
-                    index: self.next_index(),
-                };
+                let id = StreamId::output(self.next_index());
                 let name = format!("Send from {} to {}", send.from.name, send.to);
                 let kind = StreamKind::Send(send.clone());
                 let stream = stream(id, &name, &name, kind, to, Some(stereo(100.0)));
@@ -319,17 +316,9 @@ impl Server {
     }
 
     fn fixture() -> Server {
-        let output = |index| DeviceId {
-            direction: Direction::Output,
-            index,
-        };
-        let input = |index| DeviceId {
-            direction: Direction::Input,
-            index,
-        };
         let devices = [
             device(
-                output(50),
+                DeviceId::output(50),
                 "alsa_output.pci-0000_03_00.1.hdmi-stereo",
                 "Navi 31 HDMI/DP Audio Digital Stereo (HDMI) [PL2790QS]",
                 stereo(100.0),
@@ -342,7 +331,7 @@ impl Server {
             )
             .with_formats(&[Encoding::Ac3]),
             device(
-                output(51),
+                DeviceId::output(51),
                 "alsa_output.usb-HP_HyperX_Cloud_III_Wireless-00.analog-stereo",
                 "HyperX Cloud III Wireless Analog Stereo",
                 stereo(60.0),
@@ -354,7 +343,7 @@ impl Server {
                 Some(CardId(1)),
             ),
             device(
-                output(52),
+                DeviceId::output(52),
                 "alsa_output.usb-Generic_USB_Audio-00.iec958-stereo",
                 "USB Audio S/PDIF Output",
                 stereo(68.0),
@@ -367,7 +356,7 @@ impl Server {
             )
             .with_formats(&[]),
             device(
-                output(53),
+                DeviceId::output(53),
                 "alsa_output.usb-Generic_USB_Audio-00.analog-stereo-speakers",
                 "USB Audio Speakers",
                 stereo(100.0),
@@ -378,7 +367,7 @@ impl Server {
                 Some(CardId(2)),
             ),
             device(
-                output(54),
+                DeviceId::output(54),
                 "alsa_output.usb-Generic_USB_Audio-00.analog-stereo-headphones",
                 "USB Audio Front Headphones",
                 stereo(100.0),
@@ -390,7 +379,7 @@ impl Server {
                 Some(CardId(2)),
             ),
             device(
-                input(60),
+                DeviceId::input(60),
                 "alsa_input.usb-HP_HyperX_Cloud_III_Wireless-00.mono-fallback",
                 "HyperX Cloud III Wireless Mono",
                 mono(85.0),
@@ -402,7 +391,7 @@ impl Server {
                 Some(CardId(1)),
             ),
             device(
-                input(61),
+                DeviceId::input(61),
                 "alsa_input.usb-Generic_USB_Audio-00.analog-stereo",
                 "USB Audio Microphone",
                 stereo(100.0),
@@ -413,7 +402,7 @@ impl Server {
                 Some(CardId(2)),
             ),
             device(
-                input(62),
+                DeviceId::input(62),
                 "alsa_output.usb-HP_HyperX_Cloud_III_Wireless-00.analog-stereo.monitor",
                 "Monitor of HyperX Cloud III Wireless Analog Stereo",
                 stereo(100.0),
@@ -422,7 +411,7 @@ impl Server {
             )
             .with_kind(DeviceKind::Monitor),
             device(
-                input(63),
+                DeviceId::input(63),
                 "alsa_output.pci-0000_03_00.1.hdmi-stereo.monitor",
                 "Monitor of Navi 31 HDMI/DP Audio Digital Stereo (HDMI) [PL2790QS]",
                 stereo(100.0),
@@ -431,61 +420,53 @@ impl Server {
             )
             .with_kind(DeviceKind::Monitor),
         ];
-        let playback = |index| StreamId {
-            direction: Direction::Output,
-            index,
-        };
-        let recording = |index| StreamId {
-            direction: Direction::Input,
-            index,
-        };
         let streams = [
             stream(
-                playback(100),
+                StreamId::output(100),
                 "Firefox",
                 "Lofi Girl - lofi hip hop radio - YouTube",
                 StreamKind::Application,
-                output(51),
+                DeviceId::output(51),
                 Some(stereo(100.0)),
             ),
             stream(
-                playback(101),
+                StreamId::output(101),
                 "Spotify",
                 "Daft Punk - Digital Love",
                 StreamKind::Application,
-                output(51),
+                DeviceId::output(51),
                 Some(stereo(72.0)),
             ),
             stream(
-                playback(102),
+                StreamId::output(102),
                 "Discord",
                 "Playback",
                 StreamKind::Application,
-                output(51),
+                DeviceId::output(51),
                 Some(stereo(100.0)),
             ),
             stream(
-                playback(103),
+                StreamId::output(103),
                 "Loopback",
                 "Loopback from Monitor of HyperX Cloud III Wireless",
                 StreamKind::Virtual,
-                output(50),
+                DeviceId::output(50),
                 Some(stereo(100.0)),
             ),
             stream(
-                recording(200),
+                StreamId::input(200),
                 "Discord",
                 "Microphone",
                 StreamKind::Application,
-                input(60),
+                DeviceId::input(60),
                 Some(mono(100.0)),
             ),
             stream(
-                recording(201),
+                StreamId::input(201),
                 "Loopback",
                 "Loopback to Navi 31 HDMI/DP Audio",
                 StreamKind::Virtual,
-                input(62),
+                DeviceId::input(62),
                 Some(stereo(100.0)),
             ),
         ];
@@ -714,10 +695,7 @@ mod tests {
     #[test]
     fn snapshot_connects_with_default_headset() {
         let (_, mixer) = connected();
-        let headset = DeviceId {
-            direction: Direction::Output,
-            index: 51,
-        };
+        let headset = DeviceId::output(51);
         assert!(mixer.is_default(headset));
         assert_eq!(
             mixer
@@ -761,10 +739,7 @@ mod tests {
     fn moved_stream_follows_its_new_device() {
         let (mut server, mut mixer) = connected();
         let hdmi = first(&mixer, Direction::Output);
-        let firefox = StreamId {
-            direction: Direction::Output,
-            index: 100,
-        };
+        let firefox = StreamId::output(100);
         roundtrip(&mut server, &mut mixer, Command::MoveStream(firefox, hdmi));
         assert_eq!(
             mixer.streams.get(&firefox).and_then(|s| s.device),
@@ -775,10 +750,7 @@ mod tests {
     #[test]
     fn port_profile_latency_and_formats_are_echoed() {
         let (mut server, mut mixer) = connected();
-        let speakers = DeviceId {
-            direction: Direction::Output,
-            index: 53,
-        };
+        let speakers = DeviceId::output(53);
         let hdmi = first(&mixer, Direction::Output);
         let commands = [
             Command::SetPort(speakers, "analog-output-speaker".into()),
@@ -818,10 +790,7 @@ mod tests {
         );
     }
 
-    const SPOTIFY: StreamId = StreamId {
-        direction: Direction::Output,
-        index: 101,
-    };
+    const SPOTIFY: StreamId = StreamId::output(101);
 
     fn headset(mixer: &Mixer) -> String {
         mixer

@@ -75,10 +75,7 @@ mod tests {
 
     fn output_device(index: u32, name: &str, kind: DeviceKind) -> Event {
         Event::DeviceChanged(Device {
-            id: DeviceId {
-                direction: Direction::Output,
-                index,
-            },
+            id: DeviceId::output(index),
             name: name.into(),
             description: String::new(),
             kind,
@@ -93,10 +90,7 @@ mod tests {
 
     fn playback(index: u32, app_name: &str) -> Event {
         Event::StreamChanged(Stream {
-            id: StreamId {
-                direction: Direction::Output,
-                index,
-            },
+            id: StreamId::output(index),
             app_name: app_name.into(),
             title: String::new(),
             icon_name: None,

@@ -50,15 +50,9 @@ impl CommandQueue {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::model::{DeviceId, Direction, NodeId};
+    use crate::domain::model::{DeviceId, NodeId};
 
-    const MUTE: Command = Command::SetMute(
-        NodeId::Device(DeviceId {
-            direction: Direction::Output,
-            index: 1,
-        }),
-        true,
-    );
+    const MUTE: Command = Command::SetMute(NodeId::Device(DeviceId::output(1)), true);
 
     #[test]
     fn sent_command_wakes_the_queue_and_is_delivered() {

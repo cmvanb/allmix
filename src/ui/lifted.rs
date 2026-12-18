@@ -792,7 +792,7 @@ mod tests {
     use std::time::Instant;
 
     use super::*;
-    use crate::domain::model::{DeviceId, Direction, NodeId, StreamId};
+    use crate::domain::model::{DeviceId, NodeId, StreamId};
     use crate::domain::view::Section;
     use crate::domain::volume::Volume;
     use crate::ui::fader::Fader;
@@ -886,10 +886,7 @@ mod tests {
     }
 
     fn device() -> Snapshot {
-        let node = NodeId::Device(DeviceId {
-            direction: Direction::Output,
-            index: 1,
-        });
+        let node = NodeId::Device(DeviceId::output(1));
         let accent = theme::accent(Section::Outputs);
         let level = Volume::from_db(-6.0);
         let face = Face {
@@ -941,10 +938,7 @@ mod tests {
 
     fn stream() -> Snapshot {
         let mut snapshot = device();
-        let node = NodeId::Stream(StreamId {
-            direction: Direction::Output,
-            index: 7,
-        });
+        let node = NodeId::Stream(StreamId::output(7));
         let accent = theme::accent(Section::Playback);
         let face = &mut snapshot.face;
         face.node = node;

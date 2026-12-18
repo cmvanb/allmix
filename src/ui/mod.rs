@@ -756,12 +756,9 @@ pub fn open(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::model::{Device, DeviceKind, Direction};
+    use crate::domain::model::{Device, DeviceKind};
 
-    const SINK: DeviceId = DeviceId {
-        direction: Direction::Output,
-        index: 1,
-    };
+    const SINK: DeviceId = DeviceId::output(1);
 
     fn sink() -> Event {
         Event::DeviceChanged(Device {
