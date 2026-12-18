@@ -1,8 +1,8 @@
 # darkfader configuration
 #
-# Location: $XDG_CONFIG_HOME/darkfader/config.toml (default ~/.config/darkfader/config.toml)
-# Every key is optional. The values below are the built-in defaults.
-# darkfader reloads this file when it changes.
+# Copy to $XDG_CONFIG_HOME/darkfader/config.toml, which defaults to
+# ~/.config/darkfader/config.toml. darkfader reloads the file when it
+# changes. Every key is optional. The values below are the defaults.
 
 [font]
 # UI text. Empty uses the system UI font.
@@ -28,7 +28,7 @@ text_dim = "#ccaa99"
 text_faint = "#93776e"
 lcd = "#62ddc5"
 
-# Section accents: scribble strips and the sound card profiles
+# Section accents for scribble strips and sound card profiles
 outputs = "#3580e4"
 playback = "#3cba3e"
 inputs = "#e78808"
@@ -44,14 +44,14 @@ meter_low = "#67da52"
 meter_mid = "#ffdd3f"
 meter_high = "#ff2220"
 
-# Fader caps and knobs; highlights and shading derive from these
+# Fader caps and knobs. Highlights and shading derive from these.
 fader_cap = "#adbcd2"
 knob = "#42506c"
 
 [feedback]
 # Play a sound on an output device when its fader moves.
 enabled = true
-# Empty plays the built-in sound, the freedesktop volume-change sound pavucontrol uses.
-# A name plays that sample from the server's sample cache, falling back to the
-# built-in sound.
+# Empty plays the built-in freedesktop volume-change sound.
+# A name plays that sample from the server's sample cache, or the built-in
+# sound when the cache lacks it.
 sound = ""

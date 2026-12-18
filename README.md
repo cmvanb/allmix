@@ -2,8 +2,8 @@
 
 A volume mixer for PipeWire and PulseAudio, laid out like a digital mixing
 console.
-It covers what pavucontrol does, with vertical faders in narrow channel
-strips instead of full-width sliders.
+It does what pavucontrol does, with vertical faders in narrow channel strips
+instead of full-width sliders.
 
 ![darkfader Outputs tab](docs/outputs.png)
 
@@ -13,7 +13,7 @@ strips instead of full-width sliders.
 - PulseAudio, or PipeWire with `pipewire-pulse`.
 - `libpulse` and the Vulkan loader.
 - `rustup`.
-  The pinned toolchain in `rust-toolchain.toml` installs on the first build.
+  The first build installs the toolchain pinned in `rust-toolchain.toml`.
 
 ## Build and run
 
@@ -21,7 +21,7 @@ strips instead of full-width sliders.
 cargo run --release
 ```
 
-To try the interface without touching your audio, run the built-in demo:
+To try the interface without touching your audio, run the demo:
 
 ```sh
 cargo run --release -- --demo
@@ -30,8 +30,7 @@ cargo run --release -- --demo
 ## Install on Arch Linux
 
 `pkg/arch/PKGBUILD` builds the committed `HEAD` of this checkout as
-`darkfader-git`.
-It installs the `darkfader` binary and a desktop entry.
+`darkfader-git`, with a desktop entry and icons.
 
 ```sh
 cd pkg/arch
@@ -40,12 +39,10 @@ makepkg -si
 
 To update, commit your changes and run `makepkg -si` again.
 
-## Use it
+## Use the mixer
 
-| Tab | Shows |
-|---|---|
-| Mixer | Every strip in one row, grouped in four sections |
-| Configuration | Card profiles |
+The **Mixer** tab shows every strip in one row, in four sections.
+The **Configuration** tab sets card profiles.
 
 | Section | Strips |
 |---|---|
@@ -55,10 +52,10 @@ To update, commit your changes and run `makepkg -si` again.
 | Recording | Applications that record sound |
 
 Each strip has a fader, a balance knob, a level meter, and a **MUTE** key.
-Device strips have a **DEFAULT** key and a **SETUP** popover with the port,
+Device strips add a **DEFAULT** key and a **SETUP** popover with the port,
 latency offset, passthrough formats, and sends.
-Application strips have a **PLAYS ON** or **RECORDS FROM** key that moves
-the stream to another device.
+Application strips add a **PLAYS ON** or **RECORDS FROM** key that moves the
+stream to another device.
 **SHOW** in the top bar filters each section, as in pavucontrol.
 
 | Gesture | Effect |
@@ -67,32 +64,22 @@ the stream to another device.
 | Mouse wheel on a fader | Change volume by 2% per notch |
 | Double-click a fader | Return to 0 dB |
 | Double-click a knob | Center the balance |
-| Drag a strip's label | Pick the strip up and move it within its section |
+| Drag a strip's label | Move the strip within its section |
 | Hold the middle button and move | Scroll the mixer sideways |
 
-darkfader saves the strip order in `$XDG_STATE_HOME/darkfader/order.toml`, which
-defaults to `~/.local/state/darkfader/order.toml`.
-Devices keep their place by sink or source name, applications by app name.
-The demo does not read or write this file.
+When you move an output device's fader, darkfader plays a short sound on
+that device at the new volume.
+The sound repeats during a drag and plays on each wheel notch and
+double-click.
+It is the freedesktop volume-change sound that pavucontrol plays.
+[`assets/CREDITS`](assets/CREDITS) gives its author and license.
 
-When you change an output device's volume, darkfader plays a short sound on
-that device at its new volume.
-The sound is the freedesktop volume-change sound that pavucontrol plays,
-bundled with darkfader.
-The sound repeats while you drag a fader, and plays on each wheel notch and
-on double-click.
-Set `enabled = false` under `[feedback]` to turn it off.
-Set `sound` under `[feedback]` to use a sample from the server's sample
-cache instead.
-[`assets/CREDITS`](assets/CREDITS) credits the author and gives the license
-of the sound.
-
-## Buses and sends
+## Route with buses and sends
 
 A bus is a virtual output that darkfader creates.
 Apps play into a bus, and sends carry its mix on to other outputs.
-A send copies what a device plays or records to an output at a level of its
-own, so one app can play loud in one place and soft in another.
+A send copies what a device plays or records to an output at its own level,
+so one app can play loud in one place and soft in another.
 
 | Control | Effect |
 |---|---|
@@ -103,8 +90,9 @@ own, so one app can play loud in one place and soft in another.
 | **SETUP** › **Remove bus** | Remove the bus with its sends |
 | **SENDS TO** on a send strip | Move the send to another output, or remove it |
 
-Each send has a strip in the Playback section; its fader sets the send level.
-darkfader refuses sends that would loop back into their own source.
+Each send has a strip in the Playback section.
+Its fader sets the send level.
+darkfader refuses a send that would loop back into its own source.
 
 For example, to play Spotify loud for Discord viewers and soft for yourself:
 
@@ -118,18 +106,12 @@ For example, to play Spotify loud for Discord viewers and soft for yourself:
 5. Set the two Spotify send faders: low for your headphones, high for
    Stream Mix.
 
-darkfader keeps buses, sends, and the bus each app plays into in
-`$XDG_STATE_HOME/darkfader/routing.toml`, which defaults to
-`~/.local/state/darkfader/routing.toml`.
-The sound server keeps the buses and sends after darkfader exits, and
-restores their levels.
-Open darkfader windows follow changes to the file.
-The demo does not read or write this file.
-
+The sound server keeps buses and sends after darkfader exits, and restores
+their levels by name.
 After a restart of the sound server or a new login, open darkfader or run
-`darkfader --restore` to bring the buses and sends back.
-`--restore` opens no window and exits once the server matches the file, so
-it suits login autostart:
+`darkfader --restore` to bring them back.
+`--restore` opens no window and exits once the server matches the saved
+routing, so it suits login autostart:
 
 ```sh
 # ~/.config/sway/config
@@ -139,10 +121,10 @@ exec darkfader --restore
 ## Configure it
 
 darkfader reads `$XDG_CONFIG_HOME/darkfader/config.toml`, which defaults to
-`~/.config/darkfader/config.toml`.
-Every key is optional, and darkfader reloads the file when it changes.
+`~/.config/darkfader/config.toml`, and reloads it when it changes.
+Every key is optional.
 [`config.example.toml`](config.example.toml) lists every key with its
-default value.
+default.
 
 ```toml
 [font]
@@ -156,3 +138,14 @@ outputs = "#3580e4"
 [feedback]
 enabled = false
 ```
+
+## State files
+
+darkfader keeps state in `$XDG_STATE_HOME/darkfader/`, which defaults to
+`~/.local/state/darkfader/`.
+The demo reads and writes neither file.
+
+| File | Holds |
+|---|---|
+| `order.toml` | The strip order. Devices keep their place by sink or source name, and apps by app name. |
+| `routing.toml` | Buses, sends, and the bus each app plays into. Open darkfader windows follow changes to it. |
