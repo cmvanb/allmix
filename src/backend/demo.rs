@@ -9,6 +9,7 @@ use crate::domain::model::{
     Availability, Card, CardId, CardPort, Command, Defaults, Device, DeviceId, DeviceKind,
     Direction, Encoding, Event, NodeId, Port, Profile, Stream, StreamId, StreamKind,
 };
+use crate::domain::routing::{DeviceName, Routing};
 use crate::domain::volume::{Channel, ChannelVolumes, Volume};
 
 const TICK: Duration = Duration::from_millis(10);
@@ -52,6 +53,10 @@ struct Server {
     streams: BTreeMap<StreamId, Stream>,
     cards: BTreeMap<CardId, Card>,
     defaults: Defaults,
+    /// Devices that stand in for the routing's buses and bus mics.
+    made: BTreeSet<DeviceId>,
+    /// The last index handed out to a device or stream the routing made.
+    next_index: u32,
 }
 
 impl Server {
@@ -111,8 +116,142 @@ impl Server {
                 }
             }),
             Command::PlayFeedback { .. } => vec![],
-            Command::SetRouting(_) => vec![],
+            Command::SetRouting(routing) => self.route(&routing),
         }
+    }
+
+    /// Adds and removes stand-ins for the routing's buses, bus mics and sends, the way the
+    /// pulse backend loads and unloads modules.
+    fn route(&mut self, routing: &Routing) -> Vec<Event> {
+        let mut events = Vec::new();
+        let wanted: BTreeSet<DeviceName> = routing
+            .buses()
+            .iter()
+            .flat_map(|bus| {
+                let mic = bus.mic.then(|| DeviceName::input(bus.mic_source()));
+                [Some(DeviceName::output(bus.sink())), mic]
+            })
+            .flatten()
+            .collect();
+        let stale: Vec<DeviceId> = self
+            .made
+            .iter()
+            .copied()
+            .filter(|id| {
+                self.devices
+                    .get(id)
+                    .is_none_or(|d| !wanted.contains(&name_of(d)))
+            })
+            .collect();
+        for id in stale {
+            events.extend(self.remove_device(id));
+        }
+        for bus in routing.buses() {
+            let sink = DeviceName::output(bus.sink());
+            if self.find(&sink).is_none() {
+                let id = self.make_device(sink, &bus.label, &mut events);
+                let routed: Vec<StreamId> = self
+                    .streams
+                    .values()
+                    .filter(|s| s.kind == StreamKind::Application)
+                    .filter(|s| routing.routes().get(&s.app_name) == Some(&bus.id))
+                    .map(|s| s.id)
+                    .collect();
+                for stream in routed {
+                    events.extend(self.update_stream(stream, |s| s.device = Some(id)));
+                }
+            }
+            let mic = DeviceName::input(bus.mic_source());
+            if bus.mic && self.find(&mic).is_none() {
+                self.make_device(mic, &bus.label, &mut events);
+            }
+        }
+        let sends: Vec<StreamId> = self
+            .streams
+            .values()
+            .filter(|s| match &s.kind {
+                StreamKind::Send(send) => {
+                    !routing.has_send(send)
+                        || self.find(&send.from).is_none()
+                        || self.find(&DeviceName::output(send.to.clone())).is_none()
+                }
+                _ => false,
+            })
+            .map(|s| s.id)
+            .collect();
+        for id in sends {
+            self.streams.remove(&id);
+            events.push(Event::StreamRemoved(id));
+        }
+        for send in routing.sends() {
+            let shown = self
+                .streams
+                .values()
+                .any(|s| s.kind == StreamKind::Send(send.clone()));
+            let to = self.find(&DeviceName::output(send.to.clone()));
+            if let (false, Some(_), Some(to)) = (shown, self.find(&send.from), to) {
+                let id = StreamId {
+                    direction: Direction::Output,
+                    index: self.next_index(),
+                };
+                let name = format!("Send from {} to {}", send.from.name, send.to);
+                let kind = StreamKind::Send(send.clone());
+                let stream = stream(id, &name, &name, kind, to, Some(stereo(100.0)));
+                self.streams.insert(id, stream.clone());
+                events.push(Event::StreamChanged(stream));
+            }
+        }
+        events.push(Event::RoutingSettled);
+        events
+    }
+
+    fn find(&self, name: &DeviceName) -> Option<DeviceId> {
+        self.devices
+            .values()
+            .find(|d| name_of(d) == *name)
+            .map(|d| d.id)
+    }
+
+    fn make_device(&mut self, name: DeviceName, label: &str, events: &mut Vec<Event>) -> DeviceId {
+        let id = DeviceId {
+            direction: name.direction,
+            index: self.next_index(),
+        };
+        let device = device(id, &name.name, label, stereo(100.0), vec![], None)
+            .with_kind(DeviceKind::Virtual);
+        self.devices.insert(id, device.clone());
+        self.made.insert(id);
+        events.push(Event::DeviceChanged(device));
+        id
+    }
+
+    /// Removes a device; its streams fall back to the default device, as on a real server.
+    fn remove_device(&mut self, id: DeviceId) -> Vec<Event> {
+        self.made.remove(&id);
+        if self.devices.remove(&id).is_none() {
+            return vec![];
+        }
+        let fallback = self
+            .defaults
+            .get(id.direction)
+            .and_then(|name| self.devices.values().find(|d| d.name == name))
+            .map(|d| d.id);
+        let orphans: Vec<StreamId> = self
+            .streams
+            .values()
+            .filter(|s| s.device == Some(id))
+            .map(|s| s.id)
+            .collect();
+        let mut events = vec![Event::DeviceRemoved(id)];
+        for stream in orphans {
+            events.extend(self.update_stream(stream, |s| s.device = fallback));
+        }
+        events
+    }
+
+    fn next_index(&mut self) -> u32 {
+        self.next_index += 1;
+        self.next_index
     }
 
     fn update_device(&mut self, id: DeviceId, change: impl FnOnce(&mut Device)) -> Vec<Event> {
@@ -429,7 +568,16 @@ impl Server {
             streams: streams.into_iter().map(|s| (s.id, s)).collect(),
             cards: cards.into_iter().map(|c| (c.id, c)).collect(),
             defaults,
+            made: BTreeSet::new(),
+            next_index: 300,
         }
+    }
+}
+
+fn name_of(device: &Device) -> DeviceName {
+    DeviceName {
+        direction: device.id.direction,
+        name: device.name.clone(),
     }
 }
 
@@ -535,6 +683,7 @@ fn stream(
 mod tests {
     use super::*;
     use crate::domain::model::Mixer;
+    use crate::domain::routing::AuxSend;
 
     fn connected() -> (Server, Mixer) {
         let server = Server::fixture();
@@ -667,6 +816,83 @@ mod tests {
             device(hdmi).and_then(|d| d.formats.clone()),
             Some([Encoding::Dts].into())
         );
+    }
+
+    const SPOTIFY: StreamId = StreamId {
+        direction: Direction::Output,
+        index: 101,
+    };
+
+    fn headset(mixer: &Mixer) -> String {
+        mixer
+            .streams
+            .get(&SPOTIFY)
+            .and_then(|s| s.device)
+            .and_then(|d| mixer.devices.get(&d))
+            .map(|d| d.name.clone())
+            .unwrap_or_default()
+    }
+
+    fn split_spotify(server: &mut Server, mixer: &mut Mixer) -> Routing {
+        let mut routing = Routing::default();
+        routing.split("Spotify", &headset(mixer));
+        roundtrip(server, mixer, Command::SetRouting(routing.clone()));
+        routing
+    }
+
+    #[test]
+    fn split_app_plays_into_its_bus_which_sends_where_it_played() {
+        let (mut server, mut mixer) = connected();
+        let before = headset(&mixer);
+        let routing = split_spotify(&mut server, &mut mixer);
+        let bus = routing.buses()[0].sink();
+        assert_eq!(headset(&mixer), bus);
+        let send = mixer.streams.values().find_map(|s| match &s.kind {
+            StreamKind::Send(send) => Some((send.clone(), s.device)),
+            _ => None,
+        });
+        let headset_id = mixer
+            .device_named(&DeviceName::output(before.clone()))
+            .map(|d| d.id);
+        assert_eq!(
+            send,
+            Some((AuxSend::new(DeviceName::output(bus), before), headset_id))
+        );
+    }
+
+    #[test]
+    fn removed_bus_takes_its_sends_and_hands_its_apps_back() {
+        let (mut server, mut mixer) = connected();
+        let before = headset(&mixer);
+        let mut routing = split_spotify(&mut server, &mut mixer);
+        let id = routing.buses()[0].id.clone();
+        routing.remove_bus(&id);
+        roundtrip(&mut server, &mut mixer, Command::SetRouting(routing));
+        assert_eq!(headset(&mixer), before);
+        assert!(
+            !mixer
+                .streams
+                .values()
+                .any(|s| matches!(s.kind, StreamKind::Send(_)))
+        );
+    }
+
+    #[test]
+    fn bus_mic_comes_and_goes_with_its_toggle() {
+        let (mut server, mut mixer) = connected();
+        let mut routing = Routing::default();
+        let id = routing.add_bus("Stream Mix");
+        routing.set_mic(&id, true);
+        roundtrip(
+            &mut server,
+            &mut mixer,
+            Command::SetRouting(routing.clone()),
+        );
+        let mic = DeviceName::input(routing.buses()[0].mic_source());
+        assert!(mixer.device_named(&mic).is_some());
+        routing.set_mic(&id, false);
+        roundtrip(&mut server, &mut mixer, Command::SetRouting(routing));
+        assert!(mixer.device_named(&mic).is_none());
     }
 
     #[test]
