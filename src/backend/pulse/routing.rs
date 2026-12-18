@@ -310,7 +310,7 @@ fn loopback(send: &AuxSend, source: &str) -> Option<Module> {
     let from = plain(send.from.key())?;
     let tags = format!("{SEND_FROM_PROP}=\"{from}\" {SEND_TO_PROP}=\"{sink}\"");
     // The server restores a stream's level by its media name, so it names the send exactly.
-    let media = format!("Send from {} to {sink}", send.from.name);
+    let media = send.media_name();
     Some(Module {
         name: "module-loopback",
         argument: format!(

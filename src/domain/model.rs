@@ -139,6 +139,15 @@ pub struct Device {
     pub formats: Option<BTreeSet<Encoding>>,
 }
 
+impl Device {
+    pub fn device_name(&self) -> DeviceName {
+        DeviceName {
+            direction: self.id.direction,
+            name: self.name.clone(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StreamKind {
     Application,

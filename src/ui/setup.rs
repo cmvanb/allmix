@@ -9,7 +9,7 @@ use super::{Console, format, menu, theme};
 use crate::domain::model::{
     Availability, Command, Device, DeviceKind, Direction, Encoding, NodeId,
 };
-use crate::domain::routing::{AuxSend, Bus, DeviceName};
+use crate::domain::routing::{AuxSend, Bus};
 use crate::domain::view::Section;
 
 const LATENCY_STEP_US: i64 = 1_000;
@@ -68,10 +68,7 @@ fn sends<'a>(
     device: &Device,
     cx: &'a mut Context<Console>,
 ) -> impl Iterator<Item = Stateful<Div>> + 'a {
-    let from = DeviceName {
-        direction: device.id.direction,
-        name: device.name.clone(),
-    };
+    let from = device.device_name();
     let own = device.id;
     console
         .mixer

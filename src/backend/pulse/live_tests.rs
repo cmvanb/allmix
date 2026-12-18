@@ -265,11 +265,7 @@ fn routing_makes_buses_mics_and_sends_and_takes_them_away() {
     let mut sends = Vec::new();
     wait_for(&events, "the routing to settle", |e| match e {
         Event::DeviceChanged(d) => {
-            let name = DeviceName {
-                direction: d.id.direction,
-                name: d.name.clone(),
-            };
-            devices.insert(name, d.clone());
+            devices.insert(d.device_name(), d.clone());
             None
         }
         Event::StreamChanged(s) => {

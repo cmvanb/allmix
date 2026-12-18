@@ -95,6 +95,11 @@ impl AuxSend {
             to: to.into(),
         }
     }
+
+    /// The media name of the stream that carries the send.
+    pub fn media_name(&self) -> String {
+        format!("Send from {} to {}", self.from.name, self.to)
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

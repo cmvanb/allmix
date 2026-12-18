@@ -140,7 +140,7 @@ impl Server {
             .filter(|id| {
                 self.devices
                     .get(id)
-                    .is_none_or(|d| !wanted.contains(&name_of(d)))
+                    .is_none_or(|d| !wanted.contains(&d.device_name()))
             })
             .collect();
         for id in stale {
@@ -191,7 +191,7 @@ impl Server {
             let to = self.find(&DeviceName::output(send.to.clone()));
             if let (false, Some(_), Some(to)) = (shown, self.find(&send.from), to) {
                 let id = StreamId::output(self.next_index());
-                let name = format!("Send from {} to {}", send.from.name, send.to);
+                let name = send.media_name();
                 let kind = StreamKind::Send(send.clone());
                 let stream = stream(id, &name, &name, kind, to, Some(stereo(100.0)));
                 self.streams.insert(id, stream.clone());
@@ -205,7 +205,7 @@ impl Server {
     fn find(&self, name: &DeviceName) -> Option<DeviceId> {
         self.devices
             .values()
-            .find(|d| name_of(d) == *name)
+            .find(|d| d.device_name() == *name)
             .map(|d| d.id)
     }
 
@@ -552,13 +552,6 @@ impl Server {
             made: BTreeSet::new(),
             next_index: 300,
         }
-    }
-}
-
-fn name_of(device: &Device) -> DeviceName {
-    DeviceName {
-        direction: device.id.direction,
-        name: device.name.clone(),
     }
 }
 
