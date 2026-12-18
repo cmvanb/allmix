@@ -12,9 +12,9 @@ use super::carry::{LIFTED_SCALE, Pose};
 use super::layout::{BORDER, Rect, STRIP_W, StripLayout};
 use super::paint::{Align, Border, Fill, Lettering, Radii, Shape, Text, snap_rect};
 use super::strip::{
-    CARD_RADIUS, Face, KEY_LABEL, KEY_TEXT_W, Keys, LEVEL, PERCENT, PLATE_PAD_X, PLATE_RADIUS,
-    READOUT_PAD_Y, READOUT_RADIUS, SCRIBBLE_TEXT_W, SETUP_LABEL, SUBTITLE, TARGET, TARGET_W, TITLE,
-    VERB,
+    CARD_RADIUS, DEFAULT_TEXT, Face, KEY_LABEL, KEY_TEXT_W, Keys, LEVEL, MUTE_TEXT, PERCENT,
+    PLATE_PAD_X, PLATE_RADIUS, READOUT_PAD_Y, READOUT_RADIUS, SCRIBBLE_TEXT_W, SETUP_LABEL,
+    SETUP_TEXT, SUBTITLE, TARGET, TARGET_W, TITLE, VERB, verb_text,
 };
 use super::svg::{Metrics, Svg, SvgFont, Typeface, byte};
 use super::{fader, knob, theme};
@@ -216,11 +216,11 @@ pub fn snapshot(face: &Face, height: f32, window: &Window, cx: &App) -> Snapshot
         .as_deref()
         .map(|s| one(s, SUBTITLE, SCRIBBLE_TEXT_W, center));
     let bottom = match &face.keys {
-        Keys::Device { .. } => vec![one("DEFAULT", KEY_LABEL, KEY_TEXT_W, Place::Centered)],
+        Keys::Device { .. } => vec![one(DEFAULT_TEXT, KEY_LABEL, KEY_TEXT_W, Place::Centered)],
         Keys::Stream { verb, target, .. } => {
             let left = Place::In(Align::Left);
             vec![
-                one(&format!("{verb} ▾"), VERB, KEY_TEXT_W, left),
+                one(&verb_text(verb), VERB, KEY_TEXT_W, left),
                 one(target, TARGET, TARGET_W, left),
             ]
         }
@@ -234,8 +234,8 @@ pub fn snapshot(face: &Face, height: f32, window: &Window, cx: &App) -> Snapshot
         lines: Lines {
             title,
             subtitle,
-            setup: one("SETUP", SETUP_LABEL, KEY_TEXT_W, Place::Centered),
-            mute: one("MUTE", KEY_LABEL, KEY_TEXT_W, Place::Centered),
+            setup: one(SETUP_TEXT, SETUP_LABEL, KEY_TEXT_W, Place::Centered),
+            mute: one(MUTE_TEXT, KEY_LABEL, KEY_TEXT_W, Place::Centered),
             bottom,
             level: one(&face.level, LEVEL, unbounded, Place::Centered),
             percent: one(&face.percent, PERCENT, unbounded, Place::Centered),

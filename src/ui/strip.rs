@@ -52,6 +52,15 @@ fn key(node: NodeId) -> usize {
     (index as usize) << 2 | kind << 1 | direction
 }
 
+pub const SETUP_TEXT: &str = "SETUP";
+pub const DEFAULT_TEXT: &str = "DEFAULT";
+pub const MUTE_TEXT: &str = "MUTE";
+
+/// The route key's top line: the routing verb, marked as opening a menu.
+pub fn verb_text(verb: &str) -> String {
+    format!("{verb} ▾")
+}
+
 /// The keys under the controls, which differ between devices and streams.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Keys {
@@ -301,7 +310,7 @@ fn device(
     };
     let setup = theme::backlit_button(
         ("setup", key(face.node)),
-        "SETUP",
+        SETUP_TEXT,
         theme::text_dim(),
         setup_open,
     )
@@ -326,7 +335,7 @@ fn device(
             });
     let default = theme::backlit_button(
         ("default", key(face.node)),
-        "DEFAULT",
+        DEFAULT_TEXT,
         theme::default(),
         is_default,
     )
@@ -369,7 +378,7 @@ fn stream(
         .child(target.clone());
     let route = theme::backlit_button(
         ("route", key(face.node)),
-        format!("{verb} ▾"),
+        verb_text(verb),
         face.accent,
         route_open,
     )
@@ -478,7 +487,7 @@ fn title(text: String) -> Div {
 fn controls(face: &Face, cx: &mut Context<Console>) -> impl IntoElement {
     let entity = cx.entity();
     let node = face.node;
-    let mute = theme::backlit_button(("mute", key(node)), "MUTE", theme::mute(), face.muted)
+    let mute = theme::backlit_button(("mute", key(node)), MUTE_TEXT, theme::mute(), face.muted)
         .h(px(KEY_H))
         .on_click(cx.listener(move |console, _, _, cx| {
             console.send(console.mixer.toggle_mute(node));
