@@ -249,11 +249,11 @@ pub fn snapshot(face: &Face, height: f32, window: &Window, cx: &App) -> Snapshot
     }
 }
 
-fn text(rect: Rect, line: &Line, lettering: Lettering, color: gpui::Hsla, align: Align) -> Shape {
-    Shape::Text(Text {
+fn text(rect: Rect, line: &Line, lettering: Lettering, color: gpui::Hsla, align: Align) -> Text {
+    Text {
         dx: line.dx,
         ..Text::new(rect, line.text.clone(), lettering, color).align(align)
-    })
+    }
 }
 
 /// A lit or dark key with its label centered, as `theme::backlit_button` draws it.
@@ -288,18 +288,10 @@ fn centered(rect: Rect, lettering: Lettering) -> Rect {
 
 fn label(shapes: &mut Vec<Shape>, rect: Rect, line: &Line, lettering: Lettering, ink: gpui::Hsla) {
     let inner = rect.inset(BORDER);
-    let Shape::Text(text) = text(
-        centered(inner, lettering),
-        line,
-        lettering,
-        ink,
-        Align::Center,
-    ) else {
-        return;
-    };
+    let rect = centered(inner, lettering);
     shapes.push(Shape::Text(Text {
         clip: Some(inner),
-        ..text
+        ..text(rect, line, lettering, ink, Align::Center)
     }));
 }
 
@@ -335,12 +327,10 @@ pub fn display(snapshot: &Snapshot) -> Vec<Shape> {
     let x = inner.x + PLATE_PAD_X;
     let mut write = |line: &Line, lettering: Lettering, color| {
         let rect = Rect::new(x, y, SCRIBBLE_TEXT_W, lettering.line_height());
-        if let Shape::Text(t) = text(rect, line, lettering, color, Align::Center) {
-            shapes.push(Shape::Text(Text {
-                clip: Some(inner),
-                ..t
-            }));
-        }
+        shapes.push(Shape::Text(Text {
+            clip: Some(inner),
+            ..text(rect, line, lettering, color, Align::Center)
+        }));
         y += lettering.line_height();
     };
     for line in &lines.title {
@@ -371,16 +361,22 @@ pub fn display(snapshot: &Snapshot) -> Vec<Shape> {
     });
     let top = readout.y + BORDER + READOUT_PAD_Y;
     let level = Rect::new(readout.x, top, readout.w, LEVEL.line_height());
-    shapes.push(text(
+    shapes.push(Shape::Text(text(
         level,
         &lines.level,
         LEVEL,
         theme::lcd(),
         Align::Center,
-    ));
+    )));
     let percent = Rect::new(readout.x, level.bottom(), readout.w, PERCENT.line_height());
     let dim = theme::lcd().opacity(0.5);
-    shapes.push(text(percent, &lines.percent, PERCENT, dim, Align::Center));
+    shapes.push(Shape::Text(text(
+        percent,
+        &lines.percent,
+        PERCENT,
+        dim,
+        Align::Center,
+    )));
 
     let mute = key(&mut shapes, layout.mute, theme::mute(), face.muted);
     label(&mut shapes, layout.mute, &lines.mute, KEY_LABEL, mute.ink);
@@ -401,12 +397,10 @@ pub fn display(snapshot: &Snapshot) -> Vec<Shape> {
             let x = inner.x + theme::KEY_PAD_X;
             for (line, lettering) in lines.bottom.iter().zip([VERB, TARGET]) {
                 let rect = Rect::new(x, y, TARGET_W, lettering.line_height());
-                if let Shape::Text(t) = text(rect, line, lettering, lit.ink, Align::Left) {
-                    shapes.push(Shape::Text(Text {
-                        clip: Some(inner),
-                        ..t
-                    }));
-                }
+                shapes.push(Shape::Text(Text {
+                    clip: Some(inner),
+                    ..text(rect, line, lettering, lit.ink, Align::Left)
+                }));
                 y += lettering.line_height();
             }
         }
