@@ -41,13 +41,16 @@ use crate::backend::Backend;
 use crate::config;
 use crate::domain::model::{Command, Connection, DeviceId, Event, Mixer, NodeId, StreamId};
 use crate::domain::order::Order;
+use crate::domain::routing::Routing;
 use crate::domain::view::{Filters, Section, Strip, Tab};
 use crate::domain::volume::Volume;
 use crate::order_store::Store;
+use crate::routing_store;
 
 /// Meter-only updates redraw at most this often; peaks arrive per node at ~25 Hz each.
 const METER_FRAME: Duration = Duration::from_millis(33);
-const CONFIG_POLL: Duration = Duration::from_secs(2);
+/// How often the config and routing files are checked for changes.
+const FILE_POLL: Duration = Duration::from_secs(2);
 /// Animations step by real frame time, but never further than this at once.
 const MAX_STEP: Duration = Duration::from_millis(50);
 
@@ -95,6 +98,9 @@ pub struct Console {
     order: Order,
     /// `None` keeps the order for this run only.
     store: Option<Store>,
+    routing: Routing,
+    /// `None` keeps the routing for this run only.
+    routing_store: Option<routing_store::Store>,
     scroll: ScrollHandle,
     pan: Option<Pan>,
     drag: Option<Drag>,
@@ -106,6 +112,7 @@ pub struct Console {
     menu: Option<Menu>,
     _events: Task<()>,
     _config: Option<Task<()>>,
+    _routing: Option<Task<()>>,
 }
 
 impl Console {
@@ -114,8 +121,14 @@ impl Console {
         events: async_channel::Receiver<Event>,
         watch: Option<config::Watch>,
         store: Option<Store>,
+        mut routing_store: Option<routing_store::Store>,
         cx: &mut Context<Self>,
     ) -> Self {
+        let routing = routing_store
+            .as_mut()
+            .map(routing_store::Store::load)
+            .unwrap_or_default();
+        backend.send(Command::SetRouting(routing.clone()));
         let pump = cx.spawn(async move |this, cx| {
             let mut last_frame = Instant::now();
             let mut falling = false;
@@ -160,6 +173,9 @@ impl Console {
             filters: Filters::default(),
             order: store.as_ref().map(Store::load).unwrap_or_default(),
             store,
+            _routing: routing_store.is_some().then(|| Self::follow_routing(cx)),
+            routing,
+            routing_store,
             scroll: ScrollHandle::new(),
             pan: None,
             drag: None,
@@ -176,7 +192,7 @@ impl Console {
     fn follow_config(mut watch: config::Watch, cx: &mut Context<Self>) -> Task<()> {
         cx.spawn(async move |this, cx| {
             loop {
-                cx.background_executor().timer(CONFIG_POLL).await;
+                cx.background_executor().timer(FILE_POLL).await;
                 if let Some(config) = watch.poll() {
                     config::set_active(config);
                     if this.update(cx, |_, cx| cx.notify()).is_err() {
@@ -185,6 +201,41 @@ impl Console {
                 }
             }
         })
+    }
+
+    /// Takes up the routing another darkfader saved, so all of them hold the same one.
+    fn follow_routing(cx: &mut Context<Self>) -> Task<()> {
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(FILE_POLL).await;
+                let followed = this.update(cx, |console, cx| {
+                    let polled = console.routing_store.as_mut().and_then(|s| s.poll());
+                    if let Some(routing) = polled.filter(|r| *r != console.routing) {
+                        console.routing = routing.clone();
+                        console.backend.send(Command::SetRouting(routing));
+                        cx.notify();
+                    }
+                });
+                if followed.is_err() {
+                    break;
+                }
+            }
+        })
+    }
+
+    /// Applies an edit to the routing, keeps it, and has the server follow.
+    fn edit_routing(&mut self, edit: impl FnOnce(&mut Routing), cx: &mut Context<Self>) {
+        let mut routing = self.routing.clone();
+        edit(&mut routing);
+        if routing == self.routing {
+            return;
+        }
+        self.routing = routing;
+        if let Some(store) = &mut self.routing_store {
+            store.save(&self.routing);
+        }
+        self.backend.send(Command::SetRouting(self.routing.clone()));
+        cx.notify();
     }
 
     /// Toggle buttons act on mouse down with `was_open` captured at render time, because the
@@ -585,6 +636,7 @@ pub fn open(
     backend: Backend,
     events: async_channel::Receiver<Event>,
     store: Option<Store>,
+    routing_store: Option<routing_store::Store>,
 ) {
     let watch = config::path().map(|path| {
         let (watch, config) = config::Watch::start(path);
@@ -600,7 +652,7 @@ pub fn open(
     };
     lifted::warm_fonts();
     cx.open_window(options, |_, cx| {
-        cx.new(|cx| Console::new(backend, events, watch, store, cx))
+        cx.new(|cx| Console::new(backend, events, watch, store, routing_store, cx))
     })
     .detach_and_log_err(cx);
     cx.activate(true);

@@ -10,13 +10,14 @@ mod ui;
 fn main() {
     let demo = std::env::args().any(|arg| arg == "--demo");
     gpui_platform::application().run(move |cx| {
-        let (backend, events, store) = if demo {
+        let (backend, events, store, routing) = if demo {
             let (backend, events) = backend::demo::spawn();
-            (backend, events, None)
+            (backend, events, None, None)
         } else {
             let (backend, events) = backend::spawn();
-            (backend, events, order_store::Store::locate())
+            let stores = (order_store::Store::locate(), routing_store::Store::locate());
+            (backend, events, stores.0, stores.1)
         };
-        ui::open(cx, backend, events, store);
+        ui::open(cx, backend, events, store, routing);
     });
 }
