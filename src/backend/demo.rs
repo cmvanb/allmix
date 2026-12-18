@@ -252,36 +252,15 @@ impl Server {
     }
 
     fn update_device(&mut self, id: DeviceId, change: impl FnOnce(&mut Device)) -> Vec<Event> {
-        self.devices
-            .get_mut(&id)
-            .map(|d| {
-                change(d);
-                Event::DeviceChanged(d.clone())
-            })
-            .into_iter()
-            .collect()
+        update(self.devices.get_mut(&id), change, Event::DeviceChanged)
     }
 
     fn update_stream(&mut self, id: StreamId, change: impl FnOnce(&mut Stream)) -> Vec<Event> {
-        self.streams
-            .get_mut(&id)
-            .map(|s| {
-                change(s);
-                Event::StreamChanged(s.clone())
-            })
-            .into_iter()
-            .collect()
+        update(self.streams.get_mut(&id), change, Event::StreamChanged)
     }
 
     fn update_card(&mut self, id: CardId, change: impl FnOnce(&mut Card)) -> Vec<Event> {
-        self.cards
-            .get_mut(&id)
-            .map(|c| {
-                change(c);
-                Event::CardChanged(c.clone())
-            })
-            .into_iter()
-            .collect()
+        update(self.cards.get_mut(&id), change, Event::CardChanged)
     }
 
     /// Smoothly wandering levels, scaled by each node's gain so faders visibly matter.
@@ -553,6 +532,20 @@ impl Server {
             next_index: 300,
         }
     }
+}
+
+fn update<T: Clone>(
+    object: Option<&mut T>,
+    change: impl FnOnce(&mut T),
+    changed: fn(T) -> Event,
+) -> Vec<Event> {
+    object
+        .map(|o| {
+            change(o);
+            changed(o.clone())
+        })
+        .into_iter()
+        .collect()
 }
 
 fn stereo(percent: f64) -> ChannelVolumes {
