@@ -1,10 +1,8 @@
 //! User configuration: fonts, console colors, and fader feedback, read from TOML.
 
 use std::ffi::OsString;
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, PoisonError, RwLock};
-use std::time::SystemTime;
 use std::{env, fs, io};
 
 use gpui::{Hsla, rgb, rgba};
@@ -12,6 +10,7 @@ use serde::de::DeserializeOwned;
 use toml::{Table, Value};
 
 use crate::domain::model::Sound;
+use crate::file_stamp::Stamp;
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Config {
@@ -147,25 +146,6 @@ fn path_from(xdg_config_home: Option<OsString>, home: Option<OsString>) -> Optio
 pub struct Watch {
     path: PathBuf,
     stamp: Option<Stamp>,
-}
-
-/// Inode and size catch a rename or rewrite landing within the clock's resolution.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Stamp {
-    modified: Option<SystemTime>,
-    inode: u64,
-    len: u64,
-}
-
-impl Stamp {
-    fn of(path: &Path) -> Option<Stamp> {
-        let meta = fs::metadata(path).ok()?;
-        Some(Stamp {
-            modified: meta.modified().ok(),
-            inode: meta.ino(),
-            len: meta.len(),
-        })
-    }
 }
 
 impl Watch {
