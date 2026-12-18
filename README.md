@@ -49,14 +49,14 @@ To update, commit your changes and run `makepkg -si` again.
 
 | Section | Strips |
 |---|---|
-| Outputs | Sinks: speakers, headphones, HDMI |
-| Playback | Applications that play sound |
-| Inputs | Sources: microphones, line inputs |
+| Outputs | Sinks: speakers, headphones, HDMI, buses |
+| Playback | Applications that play sound, and sends |
+| Inputs | Sources: microphones, line inputs, bus microphones |
 | Recording | Applications that record sound |
 
 Each strip has a fader, a balance knob, a level meter, and a **MUTE** key.
 Device strips have a **DEFAULT** key and a **SETUP** popover with the port,
-latency offset, and passthrough formats.
+latency offset, passthrough formats, and sends.
 Application strips have a **PLAYS ON** or **RECORDS FROM** key that moves
 the stream to another device.
 **SHOW** in the top bar filters each section, as in pavucontrol.
@@ -86,6 +86,55 @@ Set `sound` under `[feedback]` to use a sample from the server's sample
 cache instead.
 [`assets/CREDITS`](assets/CREDITS) credits the author and gives the license
 of the sound.
+
+## Buses and sends
+
+A bus is a virtual output that darkfader creates.
+Apps play into a bus, and sends carry its mix on to other outputs.
+A send copies what a device plays or records to an output at a level of its
+own, so one app can play loud in one place and soft in another.
+
+| Control | Effect |
+|---|---|
+| **BUS +** in the top bar | Create a named bus |
+| **PLAYS ON** › **New bus for this app** | Give the app its own bus, sent on to where it played |
+| **SETUP** › **SEND TO** | Toggle a send from this device to each output |
+| **SETUP** › **Also as a microphone** | Offer a bus's mix as an input |
+| **SETUP** › **Remove bus** | Remove the bus with its sends |
+| **SENDS TO** on a send strip | Move the send to another output, or remove it |
+
+Each send has a strip in the Playback section; its fader sets the send level.
+darkfader refuses sends that would loop back into their own source.
+
+For example, to play Spotify loud for Discord viewers and soft for yourself:
+
+1. On the Spotify strip, choose **PLAYS ON** › **New bus for this app**.
+   The Spotify bus sends to your headphones.
+2. Create a bus named **Stream Mix** with **BUS +**, and turn on
+   **SETUP** › **Also as a microphone**.
+3. In the Spotify bus's **SETUP**, send to **Stream Mix**.
+   In your microphone's **SETUP**, send to **Stream Mix** too.
+4. Choose **Stream Mix** as the input device in Discord.
+5. Set the two Spotify send faders: low for your headphones, high for
+   Stream Mix.
+
+darkfader keeps buses, sends, and the bus each app plays into in
+`$XDG_STATE_HOME/darkfader/routing.toml`, which defaults to
+`~/.local/state/darkfader/routing.toml`.
+The sound server keeps the buses and sends after darkfader exits, and
+restores their levels.
+Open darkfader windows follow changes to the file.
+The demo does not read or write this file.
+
+After a restart of the sound server or a new login, open darkfader or run
+`darkfader --restore` to bring the buses and sends back.
+`--restore` opens no window and exits once the server matches the file, so
+it suits login autostart:
+
+```sh
+# ~/.config/sway/config
+exec darkfader --restore
+```
 
 ## Configure it
 
