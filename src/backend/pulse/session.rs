@@ -1,5 +1,7 @@
 //! One connection attempt to the server, from connect to teardown.
 
+use std::rc::Rc;
+
 use libpulse_binding::context::subscribe::InterestMaskSet;
 use libpulse_binding::context::{Context, FlagSet, State};
 use libpulse_binding::mainloop::standard::Mainloop;
@@ -85,7 +87,7 @@ impl Session {
             return;
         }
         self.started = true;
-        let this = shared.borrow().weak();
+        let this = Rc::downgrade(shared);
         self.context
             .set_subscribe_callback(Some(Box::new(move |facility, op, index| {
                 if let Some(shared) = this.upgrade() {
@@ -103,7 +105,7 @@ impl Session {
             |_| {},
         );
         let mut restore = self.context.device_restore();
-        let this = shared.borrow().weak();
+        let this = Rc::downgrade(shared);
         restore.set_subscribe_cb(move |device_type, index| {
             if let Some(shared) = this.upgrade() {
                 shared.borrow_mut().on_formats_changed(device_type, index);

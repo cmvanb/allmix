@@ -102,10 +102,6 @@ impl Shared {
         })
     }
 
-    pub fn weak(&self) -> Weak<RefCell<Shared>> {
-        self.this.clone()
-    }
-
     pub fn emit(&self, event: Event) {
         let _ = self.events.try_send(event);
     }
