@@ -75,7 +75,7 @@ pub fn plan(command: Command, known: &Shared) -> Option<Request> {
             })
         }
         Command::MoveStream(stream, device) => {
-            let (index, to) = (index(stream.index)?, self::index(device.index)?);
+            let (index, to) = (valid_index(stream.index)?, valid_index(device.index)?);
             match (stream.direction, device.direction) {
                 (Direction::Output, Direction::Output) => Some(Request::MoveSinkInput {
                     stream: index,
@@ -90,10 +90,10 @@ pub fn plan(command: Command, known: &Shared) -> Option<Request> {
         }
         Command::SetPort(device, port) => {
             let (target, index) = target(NodeId::Device(device));
-            Some(Request::Port(target, self::index(index)?, valid(port)?))
+            Some(Request::Port(target, valid_index(index)?, valid(port)?))
         }
         Command::SetProfile(card, profile) => {
-            Some(Request::Profile(index(card.0)?, valid(profile)?))
+            Some(Request::Profile(valid_index(card.0)?, valid(profile)?))
         }
         Command::SetLatencyOffset {
             card,
@@ -105,7 +105,7 @@ pub fn plan(command: Command, known: &Shared) -> Option<Request> {
             offset_us,
         }),
         Command::SetFormats(device, formats) => (device.direction == Direction::Output)
-            .then_some(Request::SinkFormats(index(device.index)?, formats)),
+            .then_some(Request::SinkFormats(valid_index(device.index)?, formats)),
         Command::PlayFeedback { device, sound } => {
             if device.direction != Direction::Output {
                 return None;
@@ -184,7 +184,7 @@ fn valid(name: String) -> Option<String> {
     (!name.is_empty() && !name.contains('\0')).then_some(name)
 }
 
-fn index(index: u32) -> Option<u32> {
+fn valid_index(index: u32) -> Option<u32> {
     (index != u32::MAX).then_some(index)
 }
 

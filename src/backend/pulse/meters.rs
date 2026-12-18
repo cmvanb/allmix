@@ -46,12 +46,12 @@ impl Meters {
                     State::Failed | State::Terminated
                 )
         });
-        let sink = Rc::downgrade(shared);
+        let shared = Rc::downgrade(shared);
         for (node, spec) in wanted {
             if self.live.contains_key(&node) {
                 continue;
             }
-            if let Some(stream) = open(context, node, spec, sink.clone()) {
+            if let Some(stream) = open(context, node, spec, shared.clone()) {
                 self.live.insert(node, Meter { spec, stream });
             }
         }
