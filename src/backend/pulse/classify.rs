@@ -5,6 +5,7 @@ use libpulse_binding::proplist::properties::{
     APPLICATION_ICON_NAME, APPLICATION_ID, APPLICATION_NAME, MEDIA_ICON_NAME, MEDIA_NAME,
 };
 
+use super::session::APP_ID;
 use crate::domain::model::{DeviceKind, StreamKind};
 use crate::domain::routing::AuxSend;
 
@@ -29,7 +30,7 @@ pub fn stream_kind(client: Option<u32>, send: Option<AuxSend>) -> StreamKind {
 /// Streams opened by volume controls, such as peak meters, which no mixer shows.
 pub fn is_mixer_stream(props: &Proplist) -> bool {
     const MIXERS: [&str; 4] = [
-        "darkfader",
+        APP_ID,
         "org.PulseAudio.pavucontrol",
         "org.gnome.VolumeControl",
         "org.kde.kmixd",
