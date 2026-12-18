@@ -120,24 +120,7 @@ fn passthrough(device: &Device, enabled: &BTreeSet<Encoding>, cx: &mut Context<C
         } else {
             enabled.iter().copied().chain([encoding]).collect()
         };
-        let check = div()
-            .flex()
-            .items_center()
-            .justify_center()
-            .size(px(11.))
-            .rounded(px(2.))
-            .border_1()
-            .text_size(px(9.))
-            .map(|d| {
-                if on {
-                    d.bg(theme::default())
-                        .border_color(theme::default())
-                        .text_color(theme::ink())
-                        .child("✓")
-                } else {
-                    d.border_color(theme::text_faint())
-                }
-            });
+        let check = menu::check_box(on);
         div()
             .id(("format", i))
             .flex()

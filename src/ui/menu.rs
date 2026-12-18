@@ -54,6 +54,41 @@ pub fn heading(text: impl Into<SharedString>) -> Div {
         .child(text.into())
 }
 
+pub fn check_box(on: bool) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .size(px(11.))
+        .rounded(px(2.))
+        .border_1()
+        .text_size(px(9.))
+        .map(|d| {
+            if on {
+                d.bg(theme::default())
+                    .border_color(theme::default())
+                    .text_color(theme::ink())
+                    .child("✓")
+            } else {
+                d.border_color(theme::text_faint())
+            }
+        })
+}
+
+fn row(id: impl Into<gpui::ElementId>) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .px(px(6.))
+        .py(px(3.))
+        .rounded(px(3.))
+        .cursor_pointer()
+        .hover(|s| s.bg(theme::hover()))
+}
+
 /// A radio-style row: lit dot when selected, dimmed when unavailable.
 pub fn choice(
     id: impl Into<gpui::ElementId>,
@@ -74,16 +109,7 @@ pub fn choice(
                 d.border_color(theme::text_faint())
             }
         });
-    div()
-        .id(id)
-        .flex()
-        .items_center()
-        .gap(px(8.))
-        .px(px(6.))
-        .py(px(3.))
-        .rounded(px(3.))
-        .cursor_pointer()
-        .hover(|s| s.bg(theme::hover()))
+    row(id)
         .text_color(if available {
             theme::text()
         } else {
