@@ -6,7 +6,7 @@ use toml::{Table, Value};
 
 use crate::domain::routing::{AuxSend, Bus, DeviceName, Routing};
 use crate::file_stamp::Stamp;
-use crate::state_file;
+use crate::user_file;
 
 const TOPIC: &str = "routing";
 
@@ -19,7 +19,7 @@ pub struct Store {
 impl Store {
     /// The user's routing file, from `$XDG_STATE_HOME` or `$HOME`.
     pub fn locate() -> Option<Store> {
-        state_file::locate("routing.toml").map(Store::at)
+        user_file::state("routing.toml").map(Store::at)
     }
 
     fn at(path: PathBuf) -> Store {
@@ -29,11 +29,11 @@ impl Store {
     pub fn load(&mut self) -> Routing {
         // Stamp before reading, so a write in between shows up as a change on the next poll.
         self.stamp = Stamp::of(&self.path);
-        state_file::read(&self.path, TOPIC).map_or_else(Routing::default, |text| parse(&text))
+        user_file::read(&self.path, TOPIC).map_or_else(Routing::default, |text| parse(&text))
     }
 
     pub fn save(&mut self, routing: &Routing) {
-        state_file::write(&self.path, &format(routing), TOPIC);
+        user_file::write(&self.path, &format(routing), TOPIC);
         self.stamp = Stamp::of(&self.path);
     }
 
@@ -124,7 +124,7 @@ fn send(entry: &Table) -> Option<AuxSend> {
 }
 
 fn warn(message: std::fmt::Arguments) {
-    state_file::warn(TOPIC, message);
+    user_file::warn(TOPIC, message);
 }
 
 #[cfg(test)]
@@ -132,7 +132,7 @@ mod tests {
     use std::{fs, io};
 
     use super::*;
-    use crate::state_file::tests::scratch_dir;
+    use crate::user_file::tests::scratch_dir;
 
     fn sample() -> Routing {
         let mut routing = Routing::default();

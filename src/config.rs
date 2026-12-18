@@ -1,9 +1,7 @@
 //! User configuration: fonts, console colors, and fader feedback, read from TOML.
 
-use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, PoisonError, RwLock};
-use std::{env, fs, io};
 
 use gpui::{Hsla, rgb, rgba};
 use serde::de::DeserializeOwned;
@@ -11,6 +9,9 @@ use toml::{Table, Value};
 
 use crate::domain::model::Sound;
 use crate::file_stamp::Stamp;
+use crate::user_file;
+
+const TOPIC: &str = "config";
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Config {
@@ -130,15 +131,7 @@ pub fn set_active(config: Config) {
 
 /// Where the config file lives, from `$XDG_CONFIG_HOME` or `$HOME`.
 pub fn path() -> Option<PathBuf> {
-    path_from(env::var_os("XDG_CONFIG_HOME"), env::var_os("HOME"))
-}
-
-fn path_from(xdg_config_home: Option<OsString>, home: Option<OsString>) -> Option<PathBuf> {
-    let base = match xdg_config_home.filter(|dir| !dir.is_empty()) {
-        Some(dir) => PathBuf::from(dir),
-        None => PathBuf::from(home?).join(".config"),
-    };
-    Some(base.join("darkfader").join("config.toml"))
+    user_file::config("config.toml")
 }
 
 /// Follows the config file by polling its metadata, so it sees creation, deletion, and
@@ -168,16 +161,9 @@ impl Watch {
     }
 }
 
-/// Reads the config file; a missing file means defaults.
+/// Reads the config file. A missing file means defaults.
 fn load(path: &Path) -> Config {
-    match fs::read_to_string(path) {
-        Ok(text) => parse(&text),
-        Err(err) if err.kind() == io::ErrorKind::NotFound => Config::default(),
-        Err(err) => {
-            warn(format_args!("{}: {err}", path.display()));
-            Config::default()
-        }
-    }
+    user_file::read(path, TOPIC).map_or_else(Config::default, |text| parse(&text))
 }
 
 /// Reads a config file's text. Invalid values keep their defaults.
@@ -219,7 +205,7 @@ pub fn parse(text: &str) -> Config {
 }
 
 fn warn(message: std::fmt::Arguments) {
-    eprintln!("darkfader: config: {message}");
+    user_file::warn(TOPIC, message);
 }
 
 /// One `[section]` of the file; lookups log and skip values of the wrong shape.
@@ -285,7 +271,10 @@ pub fn hex(text: &str) -> Option<Hsla> {
 
 #[cfg(test)]
 mod tests {
+    use std::{fs, io};
+
     use super::*;
+    use crate::user_file::tests::scratch_dir;
 
     #[test]
     fn example_file_documents_the_defaults() {
@@ -377,33 +366,10 @@ mod tests {
     }
 
     #[test]
-    fn path_prefers_xdg_config_home() {
-        assert_eq!(
-            path_from(Some("/xdg".into()), Some("/home/u".into())),
-            Some(PathBuf::from("/xdg/darkfader/config.toml"))
-        );
-    }
-
-    #[test]
-    fn path_falls_back_to_home_config() {
-        let expected = Some(PathBuf::from("/home/u/.config/darkfader/config.toml"));
-        assert_eq!(path_from(None, Some("/home/u".into())), expected);
-        assert_eq!(path_from(Some("".into()), Some("/home/u".into())), expected);
-        assert_eq!(path_from(None, None), None);
-    }
-
-    #[test]
     fn missing_or_unreadable_file_yields_defaults() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
         assert_eq!(load(&dir.join("no-such-config.toml")), Config::default());
         assert_eq!(load(dir), Config::default());
-    }
-
-    fn scratch_dir(name: &str) -> io::Result<PathBuf> {
-        let dir = env::temp_dir().join(format!("darkfader-test-{}-{name}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir)?;
-        Ok(dir)
     }
 
     fn white_panel() -> Config {

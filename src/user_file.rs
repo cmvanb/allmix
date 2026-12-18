@@ -1,15 +1,30 @@
-//! Files darkfader keeps between runs in `$XDG_STATE_HOME/darkfader/`.
+//! darkfader's files in the user's config and state directories.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::{env, fs, io};
 
-/// The state file `name`, from `$XDG_STATE_HOME` or `$HOME`.
-pub fn locate(name: &str) -> Option<PathBuf> {
-    path_from(env::var_os("XDG_STATE_HOME"), env::var_os("HOME"), name)
+/// The config file `name`, from `$XDG_CONFIG_HOME` or `$HOME`.
+pub fn config(name: &str) -> Option<PathBuf> {
+    path_from(
+        env::var_os("XDG_CONFIG_HOME"),
+        env::var_os("HOME"),
+        ".config",
+        name,
+    )
 }
 
-/// The file's text; `None` when it is missing or unreadable, which `topic` logs.
+/// The state file `name`, from `$XDG_STATE_HOME` or `$HOME`.
+pub fn state(name: &str) -> Option<PathBuf> {
+    path_from(
+        env::var_os("XDG_STATE_HOME"),
+        env::var_os("HOME"),
+        ".local/state",
+        name,
+    )
+}
+
+/// The file's text. `None` when it is missing or unreadable, and `topic` logs the latter.
 pub fn read(path: &Path, topic: &str) -> Option<String> {
     match fs::read_to_string(path) {
         Ok(text) => Some(text),
@@ -42,14 +57,16 @@ pub fn warn(topic: &str, message: std::fmt::Arguments) {
     eprintln!("darkfader: {topic}: {message}");
 }
 
+/// `name` under the XDG directory `xdg`, or under `home_dir` in `$HOME` when `xdg` is unset.
 fn path_from(
-    xdg_state_home: Option<OsString>,
+    xdg: Option<OsString>,
     home: Option<OsString>,
+    home_dir: &str,
     name: &str,
 ) -> Option<PathBuf> {
-    let base = match xdg_state_home.filter(|dir| !dir.is_empty()) {
+    let base = match xdg.filter(|dir| !dir.is_empty()) {
         Some(dir) => PathBuf::from(dir),
-        None => PathBuf::from(home?).join(".local").join("state"),
+        None => PathBuf::from(home?).join(home_dir),
     };
     Some(base.join("darkfader").join(name))
 }
@@ -59,18 +76,28 @@ pub mod tests {
     use super::*;
 
     #[test]
-    fn path_prefers_xdg_state_home() {
+    fn path_prefers_the_xdg_directory() {
         assert_eq!(
-            path_from(Some("/xdg".into()), Some("/home/u".into()), "order.toml"),
+            path_from(
+                Some("/xdg".into()),
+                Some("/home/u".into()),
+                ".local/state",
+                "order.toml"
+            ),
             Some(PathBuf::from("/xdg/darkfader/order.toml"))
         );
     }
 
     #[test]
-    fn path_falls_back_to_home_local_state() {
+    fn path_falls_back_to_home() {
         let expected = Some(PathBuf::from("/home/u/.local/state/darkfader/order.toml"));
         let path = |xdg: Option<&str>, home: Option<&str>| {
-            path_from(xdg.map(Into::into), home.map(Into::into), "order.toml")
+            path_from(
+                xdg.map(Into::into),
+                home.map(Into::into),
+                ".local/state",
+                "order.toml",
+            )
         };
         assert_eq!(path(None, Some("/home/u")), expected);
         assert_eq!(path(Some(""), Some("/home/u")), expected);

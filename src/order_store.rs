@@ -6,7 +6,7 @@ use toml::{Table, Value};
 
 use crate::domain::order::Order;
 use crate::domain::view::Section;
-use crate::state_file;
+use crate::user_file;
 
 const TOPIC: &str = "order";
 
@@ -17,7 +17,7 @@ pub struct Store {
 impl Store {
     /// The user's order file, from `$XDG_STATE_HOME` or `$HOME`.
     pub fn locate() -> Option<Store> {
-        state_file::locate("order.toml").map(Store::at)
+        user_file::state("order.toml").map(Store::at)
     }
 
     fn at(path: PathBuf) -> Store {
@@ -25,11 +25,11 @@ impl Store {
     }
 
     pub fn load(&self) -> Order {
-        state_file::read(&self.path, TOPIC).map_or_else(Order::default, |text| parse(&text))
+        user_file::read(&self.path, TOPIC).map_or_else(Order::default, |text| parse(&text))
     }
 
     pub fn save(&self, order: &Order) {
-        state_file::write(&self.path, &format(order), TOPIC);
+        user_file::write(&self.path, &format(order), TOPIC);
     }
 }
 
@@ -80,7 +80,7 @@ fn parse(text: &str) -> Order {
 }
 
 fn warn(message: std::fmt::Arguments) {
-    state_file::warn(TOPIC, message);
+    user_file::warn(TOPIC, message);
 }
 
 #[cfg(test)]
@@ -88,7 +88,7 @@ mod tests {
     use std::{fs, io};
 
     use super::*;
-    use crate::state_file::tests::scratch_dir;
+    use crate::user_file::tests::scratch_dir;
 
     #[test]
     fn order_round_trips_through_the_file() -> io::Result<()> {
