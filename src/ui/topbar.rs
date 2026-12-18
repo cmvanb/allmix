@@ -85,8 +85,9 @@ pub fn render(console: &Console, compact: bool, cx: &mut Context<Console>) -> im
                 .flex()
                 .flex_none()
                 .gap(px(6.))
-                .children(new_bus(console, cx))
-                .children(filter(console, cx)),
+                .when(console.tab == Tab::Mixer, |menus| {
+                    menus.child(new_bus(console, cx)).child(filter(console, cx))
+                }),
         )
 }
 
@@ -110,17 +111,30 @@ fn bar_button(id: &'static str, label: &'static str, mark: &'static str) -> Stat
         .child(div().text_color(theme::text_dim()).child(mark))
 }
 
+fn dropdown(button: Stateful<Div>, panel: Option<Div>) -> AnyElement {
+    let panel = panel.map(|panel| {
+        div()
+            .absolute()
+            .right_0()
+            .top(px(24.))
+            .child(menu::popover(panel, Anchor::TopRight))
+    });
+    div()
+        .relative()
+        .flex_none()
+        .child(button)
+        .children(panel)
+        .into_any_element()
+}
+
 /// Names and makes a bus: a virtual output that apps play into and sends carry on.
-fn new_bus(console: &Console, cx: &mut Context<Console>) -> Option<AnyElement> {
-    if console.tab != Tab::Mixer {
-        return None;
-    }
+fn new_bus(console: &Console, cx: &mut Context<Console>) -> AnyElement {
     let open = console.menu == Some(Menu::NewBus);
     let button = bar_button("new-bus", "BUS", "+").on_mouse_down(
         MouseButton::Left,
         cx.listener(move |console, _, window, cx| console.open_new_bus(open, window, cx)),
     );
-    let form = open.then(|| {
+    let panel = open.then(|| {
         let field = div()
             .id("bus-name")
             .track_focus(&console.focus)
@@ -139,39 +153,24 @@ fn new_bus(console: &Console, cx: &mut Context<Console>) -> Option<AnyElement> {
         let create = theme::backlit_button("bus-create", "CREATE", theme::text(), false)
             .h(px(22.))
             .on_click(cx.listener(|console, _, _, cx| console.create_bus(cx)));
-        let panel = menu::panel()
+        menu::panel()
             .w(px(220.))
             .gap(px(6.))
             .child(menu::heading("NEW BUS"))
             .child(field)
             .child(create)
-            .on_mouse_down_out(cx.listener(|console, _, _, cx| console.close_menu(cx)));
-        div()
-            .absolute()
-            .right_0()
-            .top(px(24.))
-            .child(menu::popover(panel, Anchor::TopRight))
+            .on_mouse_down_out(cx.listener(|console, _, _, cx| console.close_menu(cx)))
     });
-    Some(
-        div()
-            .relative()
-            .flex_none()
-            .child(button)
-            .children(form)
-            .into_any_element(),
-    )
+    dropdown(button, panel)
 }
 
-fn filter(console: &Console, cx: &mut Context<Console>) -> Option<AnyElement> {
-    if console.tab != Tab::Mixer {
-        return None;
-    }
+fn filter(console: &Console, cx: &mut Context<Console>) -> AnyElement {
     let open = console.menu == Some(Menu::Filter);
     let button = bar_button("filter", "SHOW", "▾").on_mouse_down(
         MouseButton::Left,
         cx.listener(move |console, _, _, cx| console.toggle_menu(Menu::Filter, open, cx)),
     );
-    let list = open.then(|| {
+    let panel = open.then(|| {
         let mut panel = menu::panel()
             .on_mouse_down_out(cx.listener(|console, _, _, cx| console.close_menu(cx)));
         for (s, section) in Section::ALL.into_iter().enumerate() {
@@ -194,15 +193,7 @@ fn filter(console: &Console, cx: &mut Context<Console>) -> Option<AnyElement> {
                 .child(menu::heading(section.label().to_uppercase()))
                 .children(rows);
         }
-        menu::popover(panel, Anchor::TopRight)
+        panel
     });
-    let list = list.map(|list| div().absolute().right_0().top(px(24.)).child(list));
-    Some(
-        div()
-            .relative()
-            .flex_none()
-            .child(button)
-            .children(list)
-            .into_any_element(),
-    )
+    dropdown(button, panel)
 }
