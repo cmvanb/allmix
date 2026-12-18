@@ -72,6 +72,19 @@ impl Grip {
     pub fn grab(&self) -> (f32, f32) {
         self.grab
     }
+
+    /// The left edge of the section's first slot in window space, with the mixer at `scroll`.
+    fn section_x(&self, scroll: f32) -> f32 {
+        self.card.x - self.index as f32 * PITCH + (scroll - self.scroll)
+    }
+
+    /// Where the grab point sits with the card in `slot` of a section starting at `section_x`.
+    fn seat(&self, section_x: f32, slot: usize) -> (f32, f32) {
+        (
+            section_x + slot as f32 * PITCH + self.grab.0,
+            self.card.y + self.grab.1,
+        )
+    }
 }
 
 /// From the press on a label to the card back in its socket.
@@ -117,7 +130,7 @@ pub struct Settling {
 impl Lifted {
     fn new(grip: Grip, pointer: (f32, f32)) -> Lifted {
         Lifted {
-            section_x: grip.card.x - grip.index as f32 * PITCH,
+            section_x: grip.section_x(grip.scroll),
             slot: grip.index,
             grip,
             pointer,
@@ -141,16 +154,9 @@ impl Lifted {
         self.seen = self.pointer;
         self.elapsed += dt;
         self.hang.step(dt, vx, self.rest());
-        self.section_x =
-            self.grip.card.x - self.grip.index as f32 * PITCH + (view.scroll - self.grip.scroll);
+        self.section_x = self.grip.section_x(view.scroll);
         let grab_x = self.grip.grab.0;
-        self.slot = slot_at(
-            self.pointer.0,
-            grab_x,
-            self.section_x,
-            PITCH,
-            view.nodes.len(),
-        );
+        self.slot = slot_at(self.pointer.0, grab_x, self.section_x, view.nodes.len());
         let targets = preview(view.nodes.len(), index, self.slot);
         ease(&mut self.slides, view.nodes, |i| targets[i], dt);
         self.scroll(view, dt)
@@ -181,12 +187,7 @@ impl Lifted {
 impl Settling {
     fn step(&mut self, dt: f32, view: &View, index: usize) {
         self.elapsed += dt;
-        let section_x =
-            self.grip.card.x - self.grip.index as f32 * PITCH + (view.scroll - self.grip.scroll);
-        self.seat = (
-            section_x + index as f32 * PITCH + self.grip.grab.0,
-            self.grip.card.y + self.grip.grab.1,
-        );
+        self.seat = self.grip.seat(self.grip.section_x(view.scroll), index);
         ease(&mut self.slides, view.nodes, |i| i, dt);
     }
 
@@ -331,13 +332,9 @@ impl Carry {
             key: lifted.grip.key.clone(),
             index: lifted.slot,
         };
-        let seat = (
-            lifted.section_x + lifted.slot as f32 * PITCH + lifted.grip.grab.0,
-            lifted.grip.card.y + lifted.grip.grab.1,
-        );
         *self = Carry::Settling(Settling {
             from: lifted.pose(),
-            seat,
+            seat: lifted.grip.seat(lifted.section_x, lifted.slot),
             elapsed: 0.0,
             grip: lifted.grip,
             slides: lifted.slides,
@@ -347,9 +344,9 @@ impl Carry {
 }
 
 /// The slot a carried card covers: its left edge snapped to the strip pitch.
-pub fn slot_at(pointer_x: f32, grab_x: f32, section_x: f32, pitch: f32, count: usize) -> usize {
+pub fn slot_at(pointer_x: f32, grab_x: f32, section_x: f32, count: usize) -> usize {
     let last = count.saturating_sub(1) as f32;
-    ((pointer_x - grab_x - section_x) / pitch)
+    ((pointer_x - grab_x - section_x) / PITCH)
         .round()
         .clamp(0.0, last) as usize
 }
@@ -694,7 +691,7 @@ mod tests {
     fn slot_follows_the_card_left_edge_and_stays_in_the_section() {
         let section_x = 100.0;
         let grab_x = 30.0;
-        let slot = |pointer_x| slot_at(pointer_x, grab_x, section_x, PITCH, 4);
+        let slot = |pointer_x| slot_at(pointer_x, grab_x, section_x, 4);
         assert_eq!(slot(130.0), 0);
         assert_eq!(slot(130.0 + PITCH * 0.6), 1);
         assert_eq!(slot(130.0 + PITCH * 2.4), 2);
