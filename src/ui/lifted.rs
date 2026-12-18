@@ -16,7 +16,7 @@ use super::strip::{
     READOUT_PAD_Y, READOUT_RADIUS, SCRIBBLE_TEXT_W, SETUP_LABEL, SUBTITLE, TARGET, TARGET_W, TITLE,
     VERB,
 };
-use super::svg::{Metrics, Svg, SvgFont, Typeface};
+use super::svg::{Metrics, Svg, SvgFont, Typeface, byte};
 use super::{fader, knob, theme};
 
 /// The system fonts, loaded once; `warm_fonts` loads them before the first lift needs them.
@@ -467,7 +467,6 @@ fn shadow(pixmap: &mut tiny_skia::Pixmap, card: Rect, lift: f32, transform: tiny
     let total = 0.55 * lift;
     let each = 1. - (1. - total).powf(1. / SHADOW_LAYERS as f32);
     let rgb = theme::shadow().to_rgb();
-    let byte = |c: f32| (c.clamp(0., 1.) * 255.).round() as u8;
     let mut paint = tiny_skia::Paint::default();
     paint.set_color_rgba8(byte(rgb.r), byte(rgb.g), byte(rgb.b), byte(each));
     for layer in 0..SHADOW_LAYERS {
@@ -554,7 +553,6 @@ fn fill(
     scale_factor: f32,
     transform: tiny_skia::Transform,
 ) {
-    let byte = |c: f32| (c.clamp(0., 1.) * 255.).round() as u8;
     for shape in shapes {
         let &Shape::Rect {
             rect,

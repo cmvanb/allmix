@@ -88,9 +88,12 @@ pub struct Svg<'a> {
     ids: usize,
 }
 
+pub fn byte(c: f32) -> u8 {
+    (c.clamp(0., 1.) * 255.).round() as u8
+}
+
 fn hex(color: Hsla) -> (String, f32) {
     let rgb = color.to_rgb();
-    let byte = |c: f32| (c.clamp(0., 1.) * 255.).round() as u8;
     (
         format!("#{:02x}{:02x}{:02x}", byte(rgb.r), byte(rgb.g), byte(rgb.b)),
         rgb.a.clamp(0., 1.),
