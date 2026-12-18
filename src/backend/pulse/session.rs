@@ -122,7 +122,8 @@ impl Session {
     pub fn close(mut self, shared: &SharedRef) {
         self.meters = Meters::default();
         self.feedback = Feedback::default();
-        // Disconnect first so no callback can reach closures freed below.
+        // Disconnect before `disconnected()` drops the link, which frees the device-restore
+        // callback the context still points to.
         self.context.set_subscribe_callback(None);
         self.context.disconnect();
         shared.borrow_mut().disconnected();
