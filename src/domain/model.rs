@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use super::routing::{AuxSend, DeviceName, Routing};
 use super::volume::{ChannelVolumes, Volume};
 
 /// Sinks and playback streams are outputs; sources and recording streams are inputs.
@@ -106,11 +107,13 @@ pub struct Device {
     pub formats: Option<BTreeSet<Encoding>>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StreamKind {
     Application,
     /// Owned by a module rather than a client, such as a loopback.
     Virtual,
+    /// Carries a send of the user's routing; its volume is the send level.
+    Send(AuxSend),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -187,6 +190,8 @@ pub enum Event {
     DefaultsChanged(Defaults),
     /// Linear peak level in 0.0..=1.0.
     Peak(NodeId, f32),
+    /// The server matches the last routing as far as its devices allow.
+    RoutingSettled,
 }
 
 /// Everything the UI asks the backend to do.
@@ -209,6 +214,8 @@ pub enum Command {
         device: DeviceId,
         sound: Sound,
     },
+    /// Makes the server's buses and sends match `Routing`, now and whenever devices change.
+    SetRouting(Routing),
 }
 
 /// A volume-change feedback sound.
@@ -261,7 +268,14 @@ impl Mixer {
                     self.peaks.insert(node, level);
                 }
             }
+            Event::RoutingSettled => {}
         }
+    }
+
+    pub fn device_named(&self, name: &DeviceName) -> Option<&Device> {
+        self.devices
+            .values()
+            .find(|d| d.id.direction == name.direction && d.name == name.name)
     }
 
     pub fn is_default(&self, id: DeviceId) -> bool {

@@ -111,6 +111,7 @@ impl Server {
                 }
             }),
             Command::PlayFeedback { .. } => vec![],
+            Command::SetRouting(_) => vec![],
         }
     }
 

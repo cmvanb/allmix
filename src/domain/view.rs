@@ -153,9 +153,12 @@ impl StreamFilter {
         }
     }
 
+    /// Sends show beside applications: they carry the user's own routing.
     fn matches(self, stream: &Stream) -> bool {
         match self {
-            StreamFilter::Applications => stream.kind == StreamKind::Application,
+            StreamFilter::Applications => {
+                matches!(stream.kind, StreamKind::Application | StreamKind::Send(_))
+            }
             StreamFilter::Virtual => stream.kind == StreamKind::Virtual,
             StreamFilter::All => true,
         }
@@ -274,6 +277,7 @@ impl Mixer {
 mod tests {
     use super::*;
     use crate::domain::model::{DeviceId, Event, StreamId};
+    use crate::domain::routing::{AuxSend, DeviceName};
     use crate::domain::volume::ChannelVolumes;
 
     fn device(direction: Direction, index: u32, kind: DeviceKind) -> Device {
@@ -380,5 +384,17 @@ mod tests {
         ]);
         let shown = m.streams_shown(Direction::Output, StreamFilter::default());
         assert_eq!(indices(&shown, |s| s.id.index), [2]);
+    }
+
+    #[test]
+    fn playback_shows_sends_by_default() {
+        let send = AuxSend::new(DeviceName::input("mic"), "headset");
+        let m = mixer([Event::StreamChanged(stream(
+            Direction::Output,
+            4,
+            StreamKind::Send(send),
+        ))]);
+        let shown = m.streams_shown(Direction::Output, StreamFilter::default());
+        assert_eq!(indices(&shown, |s| s.id.index), [4]);
     }
 }

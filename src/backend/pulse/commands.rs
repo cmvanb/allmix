@@ -118,6 +118,8 @@ pub fn plan(command: Command, known: &Shared) -> Option<Request> {
                 },
             })
         }
+        // The backend keeps the routing itself and reconciles toward it.
+        Command::SetRouting(_) => None,
     }
 }
 
