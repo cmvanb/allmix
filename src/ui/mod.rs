@@ -409,7 +409,7 @@ impl Console {
         drag.value = value;
         let drag = *drag;
         self.set(drag.node, drag.control, value);
-        self.sound_feedback(feedback::target(drag.node, drag.control));
+        self.sound_feedback(drag.node, drag.control);
         cx.notify();
     }
 
@@ -419,7 +419,8 @@ impl Console {
         }
     }
 
-    fn sound_feedback(&self, device: Option<DeviceId>) {
+    fn sound_feedback(&self, node: NodeId, control: Control) {
+        let device = feedback::target(node, control);
         let feedback = &config::active().feedback;
         if let (Some(device), true) = (device, feedback.enabled) {
             self.backend.send(Command::PlayFeedback {
@@ -446,7 +447,7 @@ impl Console {
                 .map(|v| Command::SetVolume(node, v.with_overall(Volume::NORM))),
             Control::Balance => self.mixer.set_balance(node, 0.0),
         });
-        self.sound_feedback(feedback::target(node, control));
+        self.sound_feedback(node, control);
         cx.notify();
     }
 
@@ -457,7 +458,7 @@ impl Console {
                 Control::Fader,
                 gesture::fader_wheel(position, notches),
             );
-            self.sound_feedback(feedback::target(node, Control::Fader));
+            self.sound_feedback(node, Control::Fader);
         }
     }
 
