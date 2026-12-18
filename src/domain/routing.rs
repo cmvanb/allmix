@@ -2,9 +2,57 @@
 //! Everything is kept by device name, which survives server restarts; the backend makes the
 //! server match it.
 
+use std::collections::BTreeSet;
+
+use super::model::Direction;
+
 const BUS_PREFIX: &str = "darkfader.bus.";
 const MIC_PREFIX: &str = "darkfader.mic.";
 const DEFAULT_LABEL: &str = "Bus";
+
+/// A device by name; indexes change whenever the server restarts.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct DeviceName {
+    pub direction: Direction,
+    pub name: String,
+}
+
+impl DeviceName {
+    pub fn output(name: impl Into<String>) -> DeviceName {
+        DeviceName {
+            direction: Direction::Output,
+            name: name.into(),
+        }
+    }
+
+    pub fn input(name: impl Into<String>) -> DeviceName {
+        DeviceName {
+            direction: Direction::Input,
+            name: name.into(),
+        }
+    }
+
+    /// `output:<name>` or `input:<name>`, as files and stream properties store it.
+    pub fn key(&self) -> String {
+        let direction = match self.direction {
+            Direction::Output => "output",
+            Direction::Input => "input",
+        };
+        format!("{direction}:{}", self.name)
+    }
+
+    pub fn parse(key: &str) -> Option<DeviceName> {
+        let (direction, name) = key.split_once(':')?;
+        if name.is_empty() {
+            return None;
+        }
+        match direction {
+            "output" => Some(DeviceName::output(name)),
+            "input" => Some(DeviceName::input(name)),
+            _ => None,
+        }
+    }
+}
 
 /// A virtual output darkfader creates: apps play into it, and sends carry its mix on.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,16 +74,42 @@ impl Bus {
     pub fn mic_source(&self) -> String {
         format!("{MIC_PREFIX}{}", self.id)
     }
+
+    fn node(&self) -> DeviceName {
+        DeviceName::output(self.sink())
+    }
+}
+
+/// Copies what a device plays or records to an output, at a level of its own.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct AuxSend {
+    pub from: DeviceName,
+    /// The output's name.
+    pub to: String,
+}
+
+impl AuxSend {
+    pub fn new(from: DeviceName, to: impl Into<String>) -> AuxSend {
+        AuxSend {
+            from,
+            to: to.into(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Routing {
     buses: Vec<Bus>,
+    sends: BTreeSet<AuxSend>,
 }
 
 impl Routing {
     pub fn buses(&self) -> &[Bus] {
         &self.buses
+    }
+
+    pub fn sends(&self) -> impl Iterator<Item = &AuxSend> {
+        self.sends.iter()
     }
 
     pub fn bus(&self, id: &str) -> Option<&Bus> {
@@ -71,14 +145,94 @@ impl Routing {
         fits
     }
 
+    /// Removes the bus with every send that involves it.
     pub fn remove_bus(&mut self, id: &str) {
+        let Some(bus) = self.bus(id).cloned() else {
+            return;
+        };
+        let (sink, mic) = (bus.node(), DeviceName::input(bus.mic_source()));
         self.buses.retain(|b| b.id != id);
+        self.sends
+            .retain(|s| s.from != sink && s.from != mic && s.to != sink.name);
     }
 
     pub fn set_mic(&mut self, id: &str, on: bool) {
-        if let Some(bus) = self.buses.iter_mut().find(|b| b.id == id) {
-            bus.mic = on;
+        let Some(bus) = self.buses.iter_mut().find(|b| b.id == id) else {
+            return;
+        };
+        bus.mic = on;
+        if !on {
+            let mic = DeviceName::input(bus.mic_source());
+            self.sends.retain(|s| s.from != mic);
         }
+    }
+
+    pub fn has_send(&self, send: &AuxSend) -> bool {
+        self.sends.contains(send)
+    }
+
+    /// Whether `send` can join without closing a loop, which would feed back on itself.
+    pub fn allows(&self, send: &AuxSend) -> bool {
+        let to = DeviceName::output(send.to.clone());
+        send.from != to && !self.reaches(&to, &send.from)
+    }
+
+    /// Adds `send` unless it would close a loop; returns whether it is in place.
+    pub fn add_send(&mut self, send: AuxSend) -> bool {
+        if self.has_send(&send) {
+            return true;
+        }
+        let allowed = self.allows(&send);
+        if allowed {
+            self.sends.insert(send);
+        }
+        allowed
+    }
+
+    pub fn remove_send(&mut self, send: &AuxSend) {
+        self.sends.remove(send);
+    }
+
+    /// Points `send` at output `to`; keeps it as it is when that would close a loop, or when
+    /// its source already sends to `to`.
+    pub fn retarget(&mut self, send: &AuxSend, to: &str) {
+        let moved = AuxSend::new(send.from.clone(), to);
+        if !self.has_send(send) || self.has_send(&moved) {
+            return;
+        }
+        self.sends.remove(send);
+        if !self.add_send(moved) {
+            self.sends.insert(send.clone());
+        }
+    }
+
+    /// Whether audio at `start` flows on to `target` through sends and bus inputs.
+    fn reaches(&self, start: &DeviceName, target: &DeviceName) -> bool {
+        let mut seen = BTreeSet::new();
+        let mut queue = vec![start.clone()];
+        while let Some(node) = queue.pop() {
+            if &node == target {
+                return true;
+            }
+            if seen.insert(node.clone()) {
+                queue.extend(self.downstream(&node));
+            }
+        }
+        false
+    }
+
+    fn downstream(&self, node: &DeviceName) -> Vec<DeviceName> {
+        let sends = self
+            .sends
+            .iter()
+            .filter(|s| &s.from == node)
+            .map(|s| DeviceName::output(s.to.clone()));
+        let mic = (node.direction == Direction::Output)
+            .then(|| self.bus_of_sink(&node.name))
+            .flatten()
+            .filter(|b| b.mic)
+            .map(|b| DeviceName::input(b.mic_source()));
+        sends.chain(mic).collect()
     }
 
     fn unused_id(&self, base: &str) -> String {
@@ -120,6 +274,35 @@ fn is_id(id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const HEADSET: &str = "alsa_output.headset";
+    const HDMI: &str = "alsa_output.hdmi";
+    const MIC: &str = "alsa_input.mic";
+
+    fn send(from: DeviceName, to: &str) -> AuxSend {
+        AuxSend::new(from, to)
+    }
+
+    fn bus_node(routing: &Routing, id: &str) -> DeviceName {
+        routing
+            .bus(id)
+            .map(Bus::node)
+            .unwrap_or_else(|| DeviceName::output(""))
+    }
+
+    #[test]
+    fn device_name_round_trips_through_its_key() {
+        for name in [DeviceName::output("a.b:c"), DeviceName::input("mic")] {
+            assert_eq!(DeviceName::parse(&name.key()), Some(name));
+        }
+    }
+
+    #[test]
+    fn malformed_device_keys_are_rejected() {
+        for key in ["mic", "speaker:x", "output:", ""] {
+            assert_eq!(DeviceName::parse(key), None, "{key}");
+        }
+    }
 
     #[test]
     fn bus_id_comes_from_its_label() {
@@ -178,5 +361,109 @@ mod tests {
         assert!(!routing.insert_bus(bus("Mix Two")));
         assert!(!routing.insert_bus(bus("")));
         assert_eq!(routing.buses().len(), 1);
+    }
+
+    #[test]
+    fn send_to_itself_is_refused() {
+        let mut routing = Routing::default();
+        assert!(!routing.add_send(send(DeviceName::output(HDMI), HDMI)));
+    }
+
+    #[test]
+    fn send_that_closes_a_loop_is_refused() {
+        let mut routing = Routing::default();
+        let mix = routing.add_bus("Mix");
+        let mix_node = bus_node(&routing, &mix);
+        assert!(routing.add_send(send(DeviceName::output(HEADSET), &mix_node.name)));
+        assert!(!routing.add_send(send(mix_node, HEADSET)));
+    }
+
+    #[test]
+    fn loop_through_a_bus_mic_is_refused() {
+        let mut routing = Routing::default();
+        let mix = routing.add_bus("Mix");
+        routing.set_mic(&mix, true);
+        let mic = routing.bus(&mix).map(Bus::mic_source).unwrap_or_default();
+        let sink = bus_node(&routing, &mix).name;
+        assert!(!routing.allows(&send(DeviceName::input(mic), &sink)));
+    }
+
+    #[test]
+    fn parallel_sends_are_no_loop() {
+        let mut routing = Routing::default();
+        let music = routing.add_bus("Music");
+        let music = bus_node(&routing, &music);
+        assert!(routing.add_send(send(music.clone(), HEADSET)));
+        assert!(routing.add_send(send(music, HDMI)));
+        assert!(routing.add_send(send(DeviceName::input(MIC), HDMI)));
+    }
+
+    #[test]
+    fn removing_a_bus_drops_its_sends() {
+        let mut routing = Routing::default();
+        let mix = routing.add_bus("Mix");
+        routing.set_mic(&mix, true);
+        let node = bus_node(&routing, &mix);
+        let mic = DeviceName::input(routing.bus(&mix).map(Bus::mic_source).unwrap_or_default());
+        routing.add_send(send(node.clone(), HEADSET));
+        routing.add_send(send(DeviceName::input(MIC), &node.name));
+        routing.add_send(send(mic, HDMI));
+        routing.add_send(send(DeviceName::input(MIC), HDMI));
+        routing.remove_bus(&mix);
+        assert!(routing.buses().is_empty());
+        assert_eq!(
+            routing.sends().cloned().collect::<Vec<_>>(),
+            [send(DeviceName::input(MIC), HDMI)]
+        );
+    }
+
+    #[test]
+    fn turning_a_bus_mic_off_drops_sends_from_it() {
+        let mut routing = Routing::default();
+        let mix = routing.add_bus("Mix");
+        routing.set_mic(&mix, true);
+        let mic = DeviceName::input(routing.bus(&mix).map(Bus::mic_source).unwrap_or_default());
+        routing.add_send(send(mic, HDMI));
+        routing.set_mic(&mix, false);
+        assert_eq!(routing.sends().count(), 0);
+    }
+
+    #[test]
+    fn retarget_moves_a_send_to_another_output() {
+        let mut routing = Routing::default();
+        let original = send(DeviceName::input(MIC), HEADSET);
+        routing.add_send(original.clone());
+        routing.retarget(&original, HDMI);
+        assert_eq!(
+            routing.sends().cloned().collect::<Vec<_>>(),
+            [send(DeviceName::input(MIC), HDMI)]
+        );
+    }
+
+    #[test]
+    fn retarget_that_would_loop_keeps_the_send() {
+        let mut routing = Routing::default();
+        let mix = routing.add_bus("Mix");
+        let node = bus_node(&routing, &mix);
+        routing.add_send(send(DeviceName::output(HEADSET), &node.name));
+        let original = send(node.clone(), HDMI);
+        routing.add_send(original.clone());
+        routing.retarget(&original, HEADSET);
+        assert!(routing.has_send(&original));
+        assert!(!routing.has_send(&send(node, HEADSET)));
+    }
+
+    #[test]
+    fn retarget_onto_an_existing_send_keeps_both() {
+        let mut routing = Routing::default();
+        let to_headset = send(DeviceName::input(MIC), HEADSET);
+        let to_hdmi = send(DeviceName::input(MIC), HDMI);
+        routing.add_send(to_headset.clone());
+        routing.add_send(to_hdmi.clone());
+        routing.retarget(&to_hdmi, HEADSET);
+        assert_eq!(
+            routing.sends().cloned().collect::<Vec<_>>(),
+            [to_hdmi, to_headset]
+        );
     }
 }
