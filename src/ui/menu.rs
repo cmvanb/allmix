@@ -7,7 +7,8 @@ use gpui::{
 
 use super::theme;
 
-/// Floats `content` over everything, attached below its parent element.
+/// Floats `content` over everything, its `anchor` corner pinned where the popover sits in its
+/// parent.
 pub fn popover(content: impl IntoElement, anchor: Anchor) -> AnyElement {
     deferred(
         anchored()

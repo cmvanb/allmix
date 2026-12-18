@@ -47,7 +47,7 @@ pub struct Parts {
     pub meter: Rect,
 }
 
-/// Parts snap to the device pixel grid as the flex layout they replace did.
+/// Parts snap to the device pixel grid.
 pub fn parts(area: Rect, scale_factor: f32) -> Parts {
     let row = SCALE_W + SPACING + TRACK_W + SPACING + METER_W;
     let scale = Rect::new(area.x + (area.w - row) / 2., area.y, SCALE_W, area.h);

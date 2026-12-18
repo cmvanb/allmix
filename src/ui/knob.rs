@@ -26,7 +26,7 @@ pub struct Knob {
 
 const ROW_W: f32 = SIDE_W + SIDE_GAP + DIAL + SIDE_GAP + SIDE_W;
 
-/// Left edges of L, the dial and R, snapped like the flex layout this row once had.
+/// Left edges of L, the dial and R, snapped to the device pixel grid.
 fn columns(row: Rect, scale_factor: f32) -> [f32; 3] {
     let left = row.x + (row.w - ROW_W) / 2.;
     let dial = left + SIDE_W + SIDE_GAP;
@@ -180,7 +180,7 @@ mod tests {
     }
 
     #[test]
-    fn the_row_lands_on_whole_pixels_like_the_layout_it_replaces() {
+    fn the_row_lands_on_whole_pixels() {
         let row = Rect::new(6., 60., 76., KNOB_ROW_H);
         let shapes = display(&knob(Some(0.)), row, 1.);
         let lefts: Vec<f32> = shapes
