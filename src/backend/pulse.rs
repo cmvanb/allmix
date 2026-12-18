@@ -10,6 +10,7 @@ mod convert;
 mod feedback;
 mod formats;
 mod meters;
+mod routing;
 mod session;
 mod state;
 mod volume;
