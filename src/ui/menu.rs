@@ -54,6 +54,32 @@ pub fn heading(text: impl Into<SharedString>) -> Div {
         .child(text.into())
 }
 
+/// A row that does something rather than choose something, in `color`.
+pub fn action(
+    id: impl Into<gpui::ElementId>,
+    label: impl Into<SharedString>,
+    color: Hsla,
+) -> Stateful<Div> {
+    row(id).text_color(color).child(label.into())
+}
+
+/// A toggle row: checked box when on, dimmed when unavailable.
+pub fn check(
+    id: impl Into<gpui::ElementId>,
+    label: impl Into<SharedString>,
+    on: bool,
+    available: bool,
+) -> Stateful<Div> {
+    row(id)
+        .text_color(if available {
+            theme::text()
+        } else {
+            theme::text_faint()
+        })
+        .child(check_box(on))
+        .child(div().flex_1().min_w_0().truncate().child(label.into()))
+}
+
 pub fn check_box(on: bool) -> Div {
     div()
         .flex()

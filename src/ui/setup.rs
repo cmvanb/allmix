@@ -1,11 +1,15 @@
-//! The per-device setup popover: port, latency offset and passthrough formats.
+//! The per-device setup popover: port, latency offset, passthrough formats, sends, and for
+//! buses the bus's own options.
 
 use std::collections::BTreeSet;
 
-use gpui::{AnyElement, Context, Div, ScrollDelta, ScrollEvent, div, prelude::*, px};
+use gpui::{AnyElement, Context, Div, ScrollDelta, ScrollEvent, Stateful, div, prelude::*, px};
 
 use super::{Console, format, menu, theme};
-use crate::domain::model::{Availability, Command, Device, Encoding, NodeId};
+use crate::domain::model::{
+    Availability, Command, Device, DeviceKind, Direction, Encoding, NodeId,
+};
+use crate::domain::routing::{AuxSend, Bus, DeviceName};
 use crate::domain::view::Section;
 
 const LATENCY_STEP_US: i64 = 1_000;
@@ -38,9 +42,81 @@ pub fn render(console: &Console, device: &Device, cx: &mut Context<Console>) -> 
             .child(menu::heading("PASSTHROUGH"))
             .child(passthrough(device, formats, cx));
     }
+    // A monitor sends what its output plays, which the output's own setup already offers.
+    if device.kind != DeviceKind::Monitor {
+        panel = panel
+            .child(menu::heading("SEND TO"))
+            .children(sends(console, device, cx));
+    }
+    let bus = (id.direction == Direction::Output)
+        .then(|| console.routing.bus_of_sink(&device.name))
+        .flatten();
+    if let Some(bus) = bus {
+        panel = panel
+            .child(menu::heading("BUS"))
+            .children(bus_options(bus, cx));
+    }
     panel
         .on_mouse_down_out(cx.listener(|console, _, _, cx| console.close_menu(cx)))
         .into_any_element()
+}
+
+/// A toggle per output: on sends what this device plays or records there at a level of its own.
+/// Outputs a send would loop back through are dimmed.
+fn sends<'a>(
+    console: &'a Console,
+    device: &Device,
+    cx: &'a mut Context<Console>,
+) -> impl Iterator<Item = Stateful<Div>> + 'a {
+    let from = DeviceName {
+        direction: device.id.direction,
+        name: device.name.clone(),
+    };
+    let own = device.id;
+    console
+        .mixer
+        .devices
+        .values()
+        .filter(move |d| d.id.direction == Direction::Output && d.id != own)
+        .enumerate()
+        .map(move |(i, output)| {
+            let send = AuxSend::new(from.clone(), output.name.clone());
+            let on = console.routing.has_send(&send);
+            let available = on || console.routing.allows(&send);
+            let label = format::short_name(&output.description);
+            menu::check(("send", i), label, on, available).on_click(cx.listener(
+                move |console, _, _, cx| {
+                    let send = send.clone();
+                    console.edit_routing(
+                        |routing| {
+                            if on {
+                                routing.remove_send(&send);
+                            } else {
+                                routing.add_send(send);
+                            }
+                        },
+                        cx,
+                    );
+                },
+            ))
+        })
+}
+
+fn bus_options(bus: &Bus, cx: &mut Context<Console>) -> [Stateful<Div>; 2] {
+    let (id, mic) = (bus.id.clone(), bus.mic);
+    let as_mic = menu::check("bus-mic", "Also as a microphone", mic, true).on_click(cx.listener(
+        move |console, _, _, cx| {
+            console.edit_routing(|routing| routing.set_mic(&id, !mic), cx);
+        },
+    ));
+    let id = bus.id.clone();
+    let remove = menu::action("bus-remove", "Remove bus", theme::mute()).on_click(cx.listener(
+        move |console, _, _, cx| {
+            console.close_menu(cx);
+            console.edit_routing(|routing| routing.remove_bus(&id), cx);
+        },
+    ));
+    [as_mic, remove]
 }
 
 /// Card ports carry the offset; only the active port's offset is editable, as in pavucontrol.
