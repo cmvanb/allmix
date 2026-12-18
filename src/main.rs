@@ -3,6 +3,7 @@ mod config;
 mod domain;
 mod file_stamp;
 mod order_store;
+mod routing_store;
 mod state_file;
 mod ui;
 
