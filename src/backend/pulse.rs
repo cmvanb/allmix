@@ -99,12 +99,10 @@ fn run(commands: async_channel::Receiver<Command>, events: async_channel::Sender
         }
         if let Some(live) = session.as_mut() {
             live.start_if_ready(&shared);
-            if live.is_dead() {
-                if let Some(dead) = session.take() {
-                    dead.close(&shared);
-                }
-                retry_timer = schedule_retry(&mut mainloop, &retry_due);
-            }
+        }
+        if let Some(dead) = session.take_if(|s| s.is_dead()) {
+            dead.close(&shared);
+            retry_timer = schedule_retry(&mut mainloop, &retry_due);
         }
         while let Some(command) = queue.borrow().try_next() {
             // The routing stays wanted across reconnects, so it is kept even while offline.
