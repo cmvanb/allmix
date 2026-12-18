@@ -19,8 +19,10 @@ pub fn popover(content: impl IntoElement, anchor: Anchor) -> AnyElement {
     .into_any_element()
 }
 
+/// Keeps clicks from reaching the keys and faders beneath.
 pub fn panel() -> Div {
     div()
+        .occlude()
         .flex()
         .flex_col()
         .p(px(6.))
