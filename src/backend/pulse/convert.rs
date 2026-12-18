@@ -14,11 +14,13 @@ use libpulse_binding::proplist::properties::DEVICE_DESCRIPTION;
 use libpulse_binding::volume::ChannelVolumes as PulseVolumes;
 
 use super::classify::{device_kind, is_mixer_stream, stream_kind, stream_labels};
+use super::routing::{Part, part_of};
 use super::volume::from_pulse;
 use crate::domain::model::{
     Availability, Card, CardId, CardPort, Defaults, Device, DeviceId, Direction, Encoding, Port,
     Profile, Stream, StreamId,
 };
+use crate::domain::routing::AuxSend;
 use crate::domain::volume::ChannelVolumes;
 
 pub fn sink(info: &SinkInfo, formats: Option<BTreeSet<Encoding>>) -> Device {
@@ -29,7 +31,10 @@ pub fn sink(info: &SinkInfo, formats: Option<BTreeSet<Encoding>>) -> Device {
         },
         name: text(&info.name),
         description: text(&info.description),
-        kind: device_kind(None, info.flags.contains(SinkFlagSet::HARDWARE)),
+        kind: device_kind(
+            None,
+            info.flags.contains(SinkFlagSet::HARDWARE) && part_of(&info.proplist).is_none(),
+        ),
         volume: from_pulse(&info.volume, &info.channel_map),
         muted: info.mute,
         ports: info
@@ -53,7 +58,7 @@ pub fn source(info: &SourceInfo) -> Device {
         description: text(&info.description),
         kind: device_kind(
             info.monitor_of_sink,
-            info.flags.contains(SourceFlagSet::HARDWARE),
+            info.flags.contains(SourceFlagSet::HARDWARE) && part_of(&info.proplist).is_none(),
         ),
         volume: from_pulse(&info.volume, &info.channel_map),
         muted: info.mute,
@@ -70,6 +75,10 @@ pub fn source(info: &SourceInfo) -> Device {
 
 /// `None` for streams that mixers hide.
 pub fn sink_input(info: &SinkInputInfo) -> Option<Stream> {
+    let send = match part_of(&info.proplist) {
+        Some(Part::Send(send)) => Some(send),
+        _ => None,
+    };
     stream(StreamRecord {
         id: StreamId {
             direction: Direction::Output,
@@ -78,6 +87,7 @@ pub fn sink_input(info: &SinkInputInfo) -> Option<Stream> {
         name: info.name.as_deref(),
         props: &info.proplist,
         client: info.client,
+        send,
         volume: stream_volume(
             info.has_volume,
             info.volume_writable,
@@ -92,8 +102,12 @@ pub fn sink_input(info: &SinkInputInfo) -> Option<Stream> {
     })
 }
 
-/// `None` for streams that mixers hide.
+/// `None` for streams that mixers hide, which include the recording half of a send: its
+/// playback half carries the send's level.
 pub fn source_output(info: &SourceOutputInfo) -> Option<Stream> {
+    if matches!(part_of(&info.proplist), Some(Part::Send(_))) {
+        return None;
+    }
     stream(StreamRecord {
         id: StreamId {
             direction: Direction::Input,
@@ -102,6 +116,7 @@ pub fn source_output(info: &SourceOutputInfo) -> Option<Stream> {
         name: info.name.as_deref(),
         props: &info.proplist,
         client: info.client,
+        send: None,
         volume: stream_volume(
             info.has_volume,
             info.volume_writable,
@@ -184,6 +199,7 @@ struct StreamRecord<'a> {
     name: Option<&'a str>,
     props: &'a Proplist,
     client: Option<u32>,
+    send: Option<AuxSend>,
     volume: Option<ChannelVolumes>,
     muted: bool,
     device: DeviceId,
@@ -199,7 +215,7 @@ fn stream(record: StreamRecord) -> Option<Stream> {
         app_name: labels.app_name,
         title: labels.title,
         icon_name: labels.icon_name,
-        kind: stream_kind(record.client),
+        kind: stream_kind(record.client, record.send),
         volume: record.volume,
         muted: record.muted,
         device: Some(record.device),

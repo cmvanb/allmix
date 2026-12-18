@@ -69,6 +69,12 @@ impl Session {
         }
     }
 
+    pub fn update_routing(&self, shared: &SharedRef) {
+        if self.is_ready() {
+            shared.borrow_mut().reconcile_routing();
+        }
+    }
+
     pub fn is_dead(&self) -> bool {
         matches!(self.context.get_state(), State::Failed | State::Terminated)
     }
@@ -92,6 +98,7 @@ impl Session {
                 | InterestMaskSet::SINK_INPUT
                 | InterestMaskSet::SOURCE_OUTPUT
                 | InterestMaskSet::CARD
+                | InterestMaskSet::MODULE
                 | InterestMaskSet::SERVER,
             |_| {},
         );

@@ -107,13 +107,17 @@ fn run(commands: async_channel::Receiver<Command>, events: async_channel::Sender
             }
         }
         while let Some(command) = queue.borrow().try_next() {
-            if let Some(live) = session.as_mut() {
+            // The routing stays wanted across reconnects, so it is kept even while offline.
+            if let Command::SetRouting(routing) = command {
+                shared.borrow_mut().routing.set_desired(routing);
+            } else if let Some(live) = session.as_mut() {
                 live.execute(command, &shared);
             }
         }
         if let Some(live) = session.as_mut() {
             live.update_meters(&shared);
             live.update_feedback();
+            live.update_routing(&shared);
         }
     }
     if let Some(live) = session.take() {

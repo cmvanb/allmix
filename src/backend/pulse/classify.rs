@@ -6,6 +6,7 @@ use libpulse_binding::proplist::properties::{
 };
 
 use crate::domain::model::{DeviceKind, StreamKind};
+use crate::domain::routing::AuxSend;
 
 pub fn device_kind(monitor_of_sink: Option<u32>, hardware: bool) -> DeviceKind {
     if monitor_of_sink.is_some() {
@@ -17,10 +18,11 @@ pub fn device_kind(monitor_of_sink: Option<u32>, hardware: bool) -> DeviceKind {
     }
 }
 
-pub fn stream_kind(client: Option<u32>) -> StreamKind {
-    match client {
-        Some(_) => StreamKind::Application,
-        None => StreamKind::Virtual,
+pub fn stream_kind(client: Option<u32>, send: Option<AuxSend>) -> StreamKind {
+    match (send, client) {
+        (Some(send), _) => StreamKind::Send(send),
+        (None, Some(_)) => StreamKind::Application,
+        (None, None) => StreamKind::Virtual,
     }
 }
 
@@ -94,7 +96,16 @@ mod tests {
 
     #[test]
     fn stream_without_client_is_virtual() {
-        assert_eq!(stream_kind(None), StreamKind::Virtual);
+        assert_eq!(stream_kind(None, None), StreamKind::Virtual);
+    }
+
+    #[test]
+    fn stream_carrying_a_send_is_a_send() {
+        let send = AuxSend::new(crate::domain::routing::DeviceName::input("mic"), "headset");
+        assert_eq!(
+            stream_kind(None, Some(send.clone())),
+            StreamKind::Send(send)
+        );
     }
 
     #[test]

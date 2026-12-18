@@ -10,12 +10,14 @@ use libpulse_binding::context::introspect::{
     CardInfo, Introspector, ServerInfo, SinkInfo, SinkInputInfo, SourceInfo, SourceOutputInfo,
 };
 use libpulse_binding::context::subscribe::{Facility, Operation};
-use libpulse_binding::def::Device as DeviceType;
+use libpulse_binding::def::{Device as DeviceType, INVALID_INDEX};
 
 use super::classify::is_own_stream;
 use super::convert;
+use super::routing::{Action, Object, Part, Present, Reconciler, part_of};
 use crate::domain::model::{
     Card, CardId, Device, DeviceId, Direction, Encoding, Event, NodeId, Stream, StreamId,
+    StreamKind,
 };
 
 pub type SharedRef = Rc<RefCell<Shared>>;
@@ -43,6 +45,9 @@ pub struct Shared {
     formats: HashMap<u32, BTreeSet<Encoding>>,
     /// Set whenever the objects that need peak meters may have changed.
     pub meters_dirty: bool,
+    pub routing: Reconciler,
+    /// Initial device and stream lists still arriving after connecting.
+    listing: usize,
 }
 
 /// Builds a list callback that feeds each record into a `Shared` method.
@@ -59,6 +64,24 @@ macro_rules! feed {
     }};
 }
 
+/// Like `feed!`, and counts the list as complete at its end.
+macro_rules! feed_all {
+    ($this:expr, $method:ident) => {{
+        let this = $this.clone();
+        move |result| {
+            let Some(shared) = this.upgrade() else { return };
+            let mut shared = shared.borrow_mut();
+            match result {
+                ListResult::Item(info) => shared.$method(info),
+                ListResult::End | ListResult::Error => shared.listed(),
+            }
+        }
+    }};
+}
+
+/// The device and stream lists the routing waits for before changing anything.
+const ROUTING_LISTS: usize = 3;
+
 impl Shared {
     pub fn new_ref(events: async_channel::Sender<Event>) -> SharedRef {
         Rc::new_cyclic(|this| {
@@ -73,6 +96,8 @@ impl Shared {
                 cards: HashMap::new(),
                 formats: HashMap::new(),
                 meters_dirty: false,
+                routing: Reconciler::default(),
+                listing: 0,
             })
         })
     }
@@ -120,6 +145,8 @@ impl Shared {
         self.cards.clear();
         self.formats.clear();
         self.meters_dirty = false;
+        self.routing.reset();
+        self.listing = 0;
         if self.online != Some(false) {
             self.emit(Event::Disconnected);
         }
@@ -156,15 +183,123 @@ impl Shared {
 
     fn fetch_all(&mut self) {
         let Some(link) = &mut self.link else { return };
+        self.listing = ROUTING_LISTS;
         let this = &self.this;
         link.restore.read_formats_all(feed!(this, formats));
         let i = &link.introspector;
         i.get_server_info(server_callback(this));
         i.get_card_info_list(feed!(this, card));
-        i.get_sink_info_list(feed!(this, sink));
-        i.get_source_info_list(feed!(this, source));
-        i.get_sink_input_info_list(feed!(this, sink_input));
+        i.get_sink_info_list(feed_all!(this, sink));
+        i.get_source_info_list(feed_all!(this, source));
+        i.get_sink_input_info_list(feed_all!(this, sink_input));
         i.get_source_output_info_list(feed!(this, source_output));
+    }
+
+    fn listed(&mut self) {
+        self.listing = self.listing.saturating_sub(1);
+        if self.listing == 0 {
+            self.routing.devices_changed();
+        }
+    }
+
+    /// Asks for whatever the server lacks or has too much of to match the routing. Waits for
+    /// the initial lists, so modules left by an earlier run count as present.
+    pub fn reconcile_routing(&mut self) {
+        let synced = self.link.is_some() && self.listing == 0;
+        if synced && self.routing.is_dirty() {
+            let actions = self.routing.take_actions(&self.present());
+            for action in actions {
+                self.execute(action);
+            }
+        }
+        if synced && self.routing.settle() {
+            self.emit(Event::RoutingSettled);
+        }
+    }
+
+    fn present(&self) -> Present {
+        let mut present = Present::default();
+        for device in self.devices.values() {
+            match device.id.direction {
+                Direction::Output => {
+                    present.sinks.insert(device.name.clone());
+                    let monitor = self.sink_monitors.get(&device.id.index).and_then(|&index| {
+                        self.devices.get(&DeviceId {
+                            direction: Direction::Input,
+                            index,
+                        })
+                    });
+                    if let Some(monitor) = monitor {
+                        present
+                            .monitors
+                            .insert(device.name.clone(), monitor.name.clone());
+                    }
+                }
+                Direction::Input => {
+                    present.sources.insert(device.name.clone());
+                }
+            }
+        }
+        present
+    }
+
+    fn execute(&mut self, action: Action) {
+        let this = self.this.clone();
+        let Some(link) = &mut self.link else { return };
+        let i = &mut link.introspector;
+        match action {
+            Action::Load(part, module) => {
+                drop(i.load_module(module.name, &module.argument, move |index| {
+                    if let Some(shared) = this.upgrade() {
+                        let module = (index != INVALID_INDEX).then_some(index);
+                        shared.borrow_mut().routing.loaded(part.clone(), module);
+                    }
+                }))
+            }
+            Action::Unload(module) => drop(i.unload_module(module, move |_| {
+                if let Some(shared) = this.upgrade() {
+                    shared.borrow_mut().routing.answered();
+                }
+            })),
+        }
+    }
+
+    /// Moves streams of apps routed to a bus that has just been made onto it, because the
+    /// server sends an app that starts before its bus exists elsewhere and keeps it there.
+    fn move_routed(&mut self, bus: &str, sink: u32) {
+        let Some(routing) = self.routing.desired() else {
+            return;
+        };
+        let on_bus = Some(DeviceId {
+            direction: Direction::Output,
+            index: sink,
+        });
+        let routed: Vec<u32> = self
+            .streams
+            .values()
+            .filter(|s| {
+                s.id.direction == Direction::Output
+                    && s.kind == StreamKind::Application
+                    && s.device != on_bus
+                    && routing.routes().get(&s.app_name).is_some_and(|b| b == bus)
+            })
+            .map(|s| s.id.index)
+            .collect();
+        let Some(link) = &mut self.link else { return };
+        for stream in routed {
+            self.routing.requested();
+            let this = self.this.clone();
+            let answered = move |_| {
+                if let Some(shared) = this.upgrade() {
+                    shared.borrow_mut().routing.answered();
+                }
+            };
+            drop(link.introspector.move_sink_input_by_index(
+                stream,
+                sink,
+                Some(Box::new(answered)),
+            ));
+        }
     }
 
     fn fetch(&self, facility: Facility, index: u32) {
@@ -191,14 +326,22 @@ impl Shared {
             Facility::Sink => {
                 self.sink_monitors.remove(&index);
                 self.formats.remove(&index);
+                self.routing.object_removed(Object::Sink(index));
                 self.remove_device(device(Direction::Output));
             }
-            Facility::Source => self.remove_device(device(Direction::Input)),
-            Facility::SinkInput => self.remove_stream(stream(Direction::Output)),
+            Facility::Source => {
+                self.routing.object_removed(Object::Source(index));
+                self.remove_device(device(Direction::Input));
+            }
+            Facility::SinkInput => {
+                self.routing.object_removed(Object::SinkInput(index));
+                self.remove_stream(stream(Direction::Output));
+            }
             Facility::SourceOutput => self.remove_stream(stream(Direction::Input)),
             Facility::Card if self.cards.remove(&CardId(index)).is_some() => {
                 self.emit(Event::CardRemoved(CardId(index)));
             }
+            Facility::Module => self.routing.module_removed(index),
             _ => {}
         }
     }
@@ -213,6 +356,13 @@ impl Shared {
         self.update_device(convert::sink(info, formats));
         if is_new && unread {
             self.fetch_formats(info.index);
+        }
+        if let Some(part) = part_of(&info.proplist) {
+            let object = Object::Sink(info.index);
+            let made_now = self.routing.seen(part.clone(), info.owner_module, object);
+            if let (true, Part::Bus(id)) = (made_now, part) {
+                self.move_routed(&id, info.index);
+            }
         }
     }
 
@@ -234,6 +384,10 @@ impl Shared {
 
     fn source(&mut self, info: &SourceInfo) {
         self.update_device(convert::source(info));
+        if let Some(part) = part_of(&info.proplist) {
+            let object = Object::Source(info.index);
+            self.routing.seen(part, info.owner_module, object);
+        }
     }
 
     fn sink_input(&mut self, info: &SinkInputInfo) {
@@ -242,6 +396,10 @@ impl Shared {
         }
         if let Some(stream) = convert::sink_input(info) {
             self.update_stream(stream);
+        }
+        if let Some(part) = part_of(&info.proplist) {
+            let object = Object::SinkInput(info.index);
+            self.routing.seen(part, info.owner_module, object);
         }
     }
 
@@ -262,7 +420,9 @@ impl Shared {
     }
 
     fn update_device(&mut self, device: Device) {
-        self.devices.insert(device.id, device.clone());
+        if self.devices.insert(device.id, device.clone()).is_none() {
+            self.routing.devices_changed();
+        }
         self.meters_dirty = true;
         self.emit(Event::DeviceChanged(device));
     }
@@ -270,6 +430,7 @@ impl Shared {
     fn remove_device(&mut self, id: DeviceId) {
         if self.devices.remove(&id).is_some() {
             self.meters_dirty = true;
+            self.routing.devices_changed();
             self.emit(Event::DeviceRemoved(id));
         }
     }
