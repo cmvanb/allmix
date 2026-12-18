@@ -265,7 +265,7 @@ impl Mixer {
             .collect()
     }
 
-    pub fn streams_shown(&self, direction: Direction, filter: StreamFilter) -> Vec<&Stream> {
+    fn streams_shown(&self, direction: Direction, filter: StreamFilter) -> Vec<&Stream> {
         self.streams
             .values()
             .filter(|s| s.id.direction == direction && filter.matches(s))

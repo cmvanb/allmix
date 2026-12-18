@@ -167,7 +167,7 @@ fn load(path: &Path) -> Config {
 }
 
 /// Reads a config file's text. Invalid values keep their defaults.
-pub fn parse(text: &str) -> Config {
+fn parse(text: &str) -> Config {
     let mut config = Config::default();
     let file = match text.parse::<Table>() {
         Ok(file) => file,
@@ -256,7 +256,7 @@ impl<'a> Section<'a> {
 }
 
 /// Parses `#rrggbb` or `#rrggbbaa`.
-pub fn hex(text: &str) -> Option<Hsla> {
+fn hex(text: &str) -> Option<Hsla> {
     let digits = text.strip_prefix('#')?;
     if !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
