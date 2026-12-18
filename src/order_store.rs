@@ -1,13 +1,14 @@
 //! Keeps the strip order between runs in `$XDG_STATE_HOME/darkfader/order.toml`.
 
-use std::ffi::OsString;
 use std::path::PathBuf;
-use std::{env, fs, io};
 
 use toml::{Table, Value};
 
 use crate::domain::order::Order;
 use crate::domain::view::Section;
+use crate::state_file;
+
+const TOPIC: &str = "order";
 
 pub struct Store {
     path: PathBuf,
@@ -16,7 +17,7 @@ pub struct Store {
 impl Store {
     /// The user's order file, from `$XDG_STATE_HOME` or `$HOME`.
     pub fn locate() -> Option<Store> {
-        path_from(env::var_os("XDG_STATE_HOME"), env::var_os("HOME")).map(Store::at)
+        state_file::locate("order.toml").map(Store::at)
     }
 
     fn at(path: PathBuf) -> Store {
@@ -24,31 +25,11 @@ impl Store {
     }
 
     pub fn load(&self) -> Order {
-        match fs::read_to_string(&self.path) {
-            Ok(text) => parse(&text),
-            Err(err) if err.kind() == io::ErrorKind::NotFound => Order::default(),
-            Err(err) => {
-                warn(format_args!("{}: {err}", self.path.display()));
-                Order::default()
-            }
-        }
+        state_file::read(&self.path, TOPIC).map_or_else(Order::default, |text| parse(&text))
     }
 
-    /// Writes the order; a failure is logged, since the order in memory stays usable.
     pub fn save(&self, order: &Order) {
-        if let Err(err) = self.write(order) {
-            warn(format_args!("{}: {err}", self.path.display()));
-        }
-    }
-
-    /// Replaces the file by rename, so a crash mid-write never leaves half a file.
-    fn write(&self, order: &Order) -> io::Result<()> {
-        if let Some(dir) = self.path.parent() {
-            fs::create_dir_all(dir)?;
-        }
-        let staged = self.path.with_extension("toml.new");
-        fs::write(&staged, format(order))?;
-        fs::rename(&staged, &self.path)
+        state_file::write(&self.path, &format(order), TOPIC);
     }
 }
 
@@ -99,43 +80,15 @@ fn parse(text: &str) -> Order {
 }
 
 fn warn(message: std::fmt::Arguments) {
-    eprintln!("darkfader: order: {message}");
-}
-
-fn path_from(xdg_state_home: Option<OsString>, home: Option<OsString>) -> Option<PathBuf> {
-    let base = match xdg_state_home.filter(|dir| !dir.is_empty()) {
-        Some(dir) => PathBuf::from(dir),
-        None => PathBuf::from(home?).join(".local").join("state"),
-    };
-    Some(base.join("darkfader").join("order.toml"))
+    state_file::warn(TOPIC, message);
 }
 
 #[cfg(test)]
 mod tests {
+    use std::{fs, io};
+
     use super::*;
-
-    #[test]
-    fn path_prefers_xdg_state_home() {
-        assert_eq!(
-            path_from(Some("/xdg".into()), Some("/home/u".into())),
-            Some(PathBuf::from("/xdg/darkfader/order.toml"))
-        );
-    }
-
-    #[test]
-    fn path_falls_back_to_home_local_state() {
-        let expected = Some(PathBuf::from("/home/u/.local/state/darkfader/order.toml"));
-        assert_eq!(path_from(None, Some("/home/u".into())), expected);
-        assert_eq!(path_from(Some("".into()), Some("/home/u".into())), expected);
-        assert_eq!(path_from(None, None), None);
-    }
-
-    fn scratch_dir(name: &str) -> io::Result<PathBuf> {
-        let dir = env::temp_dir().join(format!("darkfader-test-{}-{name}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir)?;
-        Ok(dir)
-    }
+    use crate::state_file::tests::scratch_dir;
 
     #[test]
     fn order_round_trips_through_the_file() -> io::Result<()> {

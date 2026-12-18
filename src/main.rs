@@ -2,6 +2,7 @@ mod backend;
 mod config;
 mod domain;
 mod order_store;
+mod state_file;
 mod ui;
 
 fn main() {
