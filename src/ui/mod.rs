@@ -39,7 +39,9 @@ use carry::{Carry, Grip, View};
 
 use crate::backend::Backend;
 use crate::config;
-use crate::domain::model::{Command, Connection, DeviceId, Event, Mixer, NodeId, StreamId};
+use crate::domain::model::{
+    Command, Connection, DeviceId, Direction, Event, Mixer, NodeId, StreamId, StreamKind,
+};
 use crate::domain::order::Order;
 use crate::domain::routing::Routing;
 use crate::domain::view::{Filters, Section, Strip, Tab};
@@ -236,6 +238,44 @@ impl Console {
         }
         self.backend.send(Command::SetRouting(self.routing.clone()));
         cx.notify();
+    }
+
+    /// Moves a stream and remembers whether its app now plays into a bus.
+    fn move_stream(&mut self, id: StreamId, device: DeviceId, cx: &mut Context<Self>) {
+        self.send(Some(Command::MoveStream(id, device)));
+        let Some(stream) = self.mixer.streams.get(&id) else {
+            return;
+        };
+        if stream.kind != StreamKind::Application || id.direction != Direction::Output {
+            return;
+        }
+        let app = stream.app_name.clone();
+        let bus = self
+            .mixer
+            .devices
+            .get(&device)
+            .and_then(|d| self.routing.bus_of_sink(&d.name))
+            .map(|b| b.id.clone());
+        self.edit_routing(|routing| routing.route(&app, bus.as_deref()), cx);
+    }
+
+    /// Gives a playing app a bus of its own, sent on to where it plays now.
+    fn split(&mut self, id: StreamId, cx: &mut Context<Self>) {
+        let Some(stream) = self.mixer.streams.get(&id) else {
+            return;
+        };
+        let output = stream.device.and_then(|d| self.mixer.devices.get(&d));
+        let Some(output) = output.map(|d| d.name.clone()) else {
+            return;
+        };
+        let app = stream.app_name.clone();
+        self.menu = None;
+        self.edit_routing(
+            |routing| {
+                routing.split(&app, &output);
+            },
+            cx,
+        );
     }
 
     /// Toggle buttons act on mouse down with `was_open` captured at render time, because the

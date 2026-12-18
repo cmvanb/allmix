@@ -12,7 +12,10 @@ use super::layout::{
 };
 use super::paint::Lettering;
 use super::{Console, Control, Menu, format, menu, route, setup, theme, tooltip};
-use crate::domain::model::{Availability, Command, DeviceId, Direction, NodeId, StreamId};
+use crate::domain::model::{
+    Availability, Command, DeviceId, Direction, NodeId, Stream, StreamId, StreamKind,
+};
+use crate::domain::routing::DeviceName;
 use crate::domain::view::{Section, Strip};
 use crate::domain::volume::Volume;
 
@@ -142,6 +145,31 @@ impl Face {
                 face.keys = Keys::Device {
                     setup_open: console.menu == Some(Menu::Settings(device.id)),
                     is_default: console.mixer.is_default(device.id),
+                };
+            }
+            Strip::Stream(Stream {
+                id,
+                kind: StreamKind::Send(send),
+                muted,
+                ..
+            }) => {
+                let from = console
+                    .mixer
+                    .device_named(&send.from)
+                    .map_or(send.from.name.as_str(), |d| d.description.as_str());
+                let to = console
+                    .mixer
+                    .device_named(&DeviceName::output(send.to.clone()))
+                    .map_or(send.to.as_str(), |d| d.description.as_str());
+                face.tooltip = format!("{from}\nSends to {to}");
+                face.title = format::short_name(from);
+                face.subtitle = Some("Send".into());
+                face.muted = *muted;
+                face.keys = Keys::Stream {
+                    verb: "SENDS TO",
+                    hint: "Sends to",
+                    target: format::short_name(to),
+                    route_open: console.menu == Some(Menu::Route(*id)),
                 };
             }
             Strip::Stream(stream) => {

@@ -54,6 +54,14 @@ pub fn heading(text: impl Into<SharedString>) -> Div {
         .child(text.into())
 }
 
+pub fn divider() -> Div {
+    div()
+        .mx(px(4.))
+        .my(px(3.))
+        .h(px(1.))
+        .bg(theme::panel_edge())
+}
+
 /// A row that does something rather than choose something, in `color`.
 pub fn action(
     id: impl Into<gpui::ElementId>,
