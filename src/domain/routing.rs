@@ -2,7 +2,7 @@
 //! Everything is kept by device name, which survives server restarts; the backend makes the
 //! server match it.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::model::Direction;
 
@@ -101,6 +101,8 @@ impl AuxSend {
 pub struct Routing {
     buses: Vec<Bus>,
     sends: BTreeSet<AuxSend>,
+    /// The bus each app plays into, by app name.
+    routes: BTreeMap<String, String>,
 }
 
 impl Routing {
@@ -110,6 +112,10 @@ impl Routing {
 
     pub fn sends(&self) -> impl Iterator<Item = &AuxSend> {
         self.sends.iter()
+    }
+
+    pub fn routes(&self) -> &BTreeMap<String, String> {
+        &self.routes
     }
 
     pub fn bus(&self, id: &str) -> Option<&Bus> {
@@ -145,7 +151,7 @@ impl Routing {
         fits
     }
 
-    /// Removes the bus with every send that involves it.
+    /// Removes the bus with every send and route that involves it.
     pub fn remove_bus(&mut self, id: &str) {
         let Some(bus) = self.bus(id).cloned() else {
             return;
@@ -154,6 +160,7 @@ impl Routing {
         self.buses.retain(|b| b.id != id);
         self.sends
             .retain(|s| s.from != sink && s.from != mic && s.to != sink.name);
+        self.routes.retain(|_, bus| bus != id);
     }
 
     pub fn set_mic(&mut self, id: &str, on: bool) {
@@ -204,6 +211,25 @@ impl Routing {
         if !self.add_send(moved) {
             self.sends.insert(send.clone());
         }
+    }
+
+    /// Records the bus `app` plays into, or that it plays into none.
+    pub fn route(&mut self, app: &str, bus: Option<&str>) {
+        match bus.filter(|id| self.bus(id).is_some()) {
+            Some(id) => self.routes.insert(app.to_owned(), id.to_owned()),
+            None => self.routes.remove(app),
+        };
+    }
+
+    /// Gives `app` a bus of its own that sends on to `output`, where the app played before,
+    /// so other sends can take the app elsewhere at other levels. Returns the bus id.
+    pub fn split(&mut self, app: &str, output: &str) -> String {
+        let id = self.add_bus(app);
+        if let Some(bus) = self.bus(&id).map(Bus::node) {
+            self.add_send(AuxSend::new(bus, output));
+        }
+        self.route(app, Some(&id));
+        id
     }
 
     /// Whether audio at `start` flows on to `target` through sends and bus inputs.
@@ -399,7 +425,7 @@ mod tests {
     }
 
     #[test]
-    fn removing_a_bus_drops_its_sends() {
+    fn removing_a_bus_drops_its_sends_and_routes() {
         let mut routing = Routing::default();
         let mix = routing.add_bus("Mix");
         routing.set_mic(&mix, true);
@@ -409,12 +435,14 @@ mod tests {
         routing.add_send(send(DeviceName::input(MIC), &node.name));
         routing.add_send(send(mic, HDMI));
         routing.add_send(send(DeviceName::input(MIC), HDMI));
+        routing.route("Spotify", Some(&mix));
         routing.remove_bus(&mix);
         assert!(routing.buses().is_empty());
         assert_eq!(
             routing.sends().cloned().collect::<Vec<_>>(),
             [send(DeviceName::input(MIC), HDMI)]
         );
+        assert!(routing.routes().is_empty());
     }
 
     #[test]
@@ -465,5 +493,24 @@ mod tests {
             routing.sends().cloned().collect::<Vec<_>>(),
             [to_hdmi, to_headset]
         );
+    }
+
+    #[test]
+    fn route_to_an_unknown_bus_clears_the_route() {
+        let mut routing = Routing::default();
+        let mix = routing.add_bus("Mix");
+        routing.route("Spotify", Some(&mix));
+        routing.route("Spotify", Some("nope"));
+        assert!(routing.routes().is_empty());
+    }
+
+    #[test]
+    fn split_gives_an_app_its_own_bus_that_sends_where_it_played() {
+        let mut routing = Routing::default();
+        let id = routing.split("Spotify", HEADSET);
+        let node = bus_node(&routing, &id);
+        assert_eq!(routing.bus(&id).map(|b| b.label.as_str()), Some("Spotify"));
+        assert!(routing.has_send(&send(node, HEADSET)));
+        assert_eq!(routing.routes().get("Spotify"), Some(&id));
     }
 }
