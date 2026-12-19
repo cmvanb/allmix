@@ -60,9 +60,13 @@ impl Session {
     }
 
     pub fn update_meters(&mut self, shared: &SharedRef) {
-        if self.is_ready() && std::mem::take(&mut shared.borrow_mut().meters_dirty) {
+        if !self.is_ready() {
+            return;
+        }
+        if std::mem::take(&mut shared.borrow_mut().meters_dirty) {
             self.meters.reconcile(&mut self.context, shared);
         }
+        self.meters.close_connected();
     }
 
     pub fn update_feedback(&mut self) {

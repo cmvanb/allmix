@@ -17,6 +17,9 @@ use crate::domain::model::{Direction, NodeId};
 #[derive(Default)]
 pub struct Meters {
     live: HashMap<NodeId, Meter>,
+    /// Stale meters still connecting. Dropped now, each would become ready on the
+    /// server with no owner left to disconnect it, and keep its source running.
+    closing: Vec<Meter>,
 }
 
 struct Meter {
@@ -24,10 +27,12 @@ struct Meter {
     stream: Rc<RefCell<Stream>>,
 }
 
-impl Drop for Meter {
-    /// libpulse disconnects only ready streams, so a stream dropped while still
-    /// connecting would call back into its freed closure.
-    fn drop(&mut self) {
+impl Meter {
+    fn is_connecting(&self) -> bool {
+        self.stream.borrow().get_state() == State::Creating
+    }
+
+    fn silence(&mut self) {
         if let Ok(mut stream) = self.stream.try_borrow_mut() {
             stream.set_read_callback(None);
             stream.set_suspended_callback(None);
@@ -35,17 +40,31 @@ impl Drop for Meter {
     }
 }
 
+impl Drop for Meter {
+    /// libpulse disconnects only ready streams, so a stream dropped while still
+    /// connecting would call back into its freed closure.
+    fn drop(&mut self) {
+        self.silence();
+    }
+}
+
 impl Meters {
     /// Opens meters for new nodes, closes stale ones, and reopens moved or failed ones.
     pub fn reconcile(&mut self, context: &mut Context, shared: &SharedRef) {
         let wanted = wanted(&shared.borrow());
-        self.live.retain(|node, meter| {
-            wanted.get(node) == Some(&meter.spec)
-                && !matches!(
+        let stale = self.live.extract_if(|node, meter| {
+            wanted.get(node) != Some(&meter.spec)
+                || matches!(
                     meter.stream.borrow().get_state(),
                     State::Failed | State::Terminated
                 )
         });
+        for (_, mut meter) in stale {
+            if meter.is_connecting() {
+                meter.silence();
+                self.closing.push(meter);
+            }
+        }
         let shared = Rc::downgrade(shared);
         for (node, spec) in wanted {
             if self.live.contains_key(&node) {
@@ -55,6 +74,11 @@ impl Meters {
                 self.live.insert(node, Meter { spec, stream });
             }
         }
+    }
+
+    /// Disconnects closing meters once they have finished connecting.
+    pub fn close_connected(&mut self) {
+        self.closing.retain(Meter::is_connecting);
     }
 }
 
